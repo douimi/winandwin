@@ -39,17 +39,49 @@ function getBrowserToken(): Promise<string> | undefined {
   if (typeof window === 'undefined') return undefined
   if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value
 
-  const value = fetch('/api/token', { cache: 'no-store' }).then(async (res) => {
-    if (!res.ok) throw new ApiError('UNAUTHORIZED', 'Please sign in again.', res.status)
-    return ((await res.json()) as { token: string }).token
-  })
-  const entry = { value, expiresAt: Date.now() + 10 * 60 * 1000 }
+  const value = requestToken()
+  const entry = { value, expiresAt: Date.now() + TOKEN_REUSE_MS }
   cachedToken = entry
   // Don't keep a failed attempt around
   value.catch(() => {
     if (cachedToken === entry) cachedToken = null
   })
   return value
+}
+
+const TOKEN_REUSE_MS = 10 * 60 * 1000
+
+async function requestToken(): Promise<string> {
+  const res = await fetch('/api/token', { cache: 'no-store' })
+  if (!res.ok) throw new ApiError('UNAUTHORIZED', 'Please sign in again.', res.status)
+  return ((await res.json()) as { token: string }).token
+}
+
+/**
+ * Start with the token rendered into the page, so the first API calls don't
+ * wait for /api/token. That endpoint is still called shortly after, in the
+ * background: it also renews the session cookies, which a page render can't.
+ */
+export function seedApiToken(token: string) {
+  if (typeof window === 'undefined') return
+  const claims = JSON.parse(
+    atob(token.split('.')[0]!.replace(/-/g, '+').replace(/_/g, '/')),
+  ) as { exp: number }
+  // A page restored from the router cache can hold an old token
+  if (claims.exp * 1000 - Date.now() < 60_000) return
+
+  const entry = { value: Promise.resolve(token), expiresAt: Date.now() + 60_000 }
+  cachedToken = entry
+  setTimeout(() => {
+    if (cachedToken !== entry) return // cleared or replaced meanwhile
+    requestToken().then(
+      (fresh) => {
+        if (cachedToken !== entry) return
+        cachedToken = { value: Promise.resolve(fresh), expiresAt: Date.now() + TOKEN_REUSE_MS }
+      },
+      () => {}, // the next call will ask again and report the error
+    )
+  }, 3000)
 }
 
 /** Forget the token: another user may sign in without a page reload. */

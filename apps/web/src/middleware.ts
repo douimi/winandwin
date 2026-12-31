@@ -1,25 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-// Only the authenticated surfaces need a session. Everything else — the
-// landing page, city-specific landings, legal pages (privacy, terms,
-// confidentiality), auth pages, validate, static assets — is public and
-// must never be gated. Guarding by a *deny*list (rather than an ever-
-// growing allowlist) means new marketing pages ship without ever having
-// to touch this file again.
-const PROTECTED_PREFIXES = ['/dashboard', '/admin', '/onboarding']
-
-function requiresAuth(pathname: string): boolean {
-  return PROTECTED_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`),
-  )
-}
-
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
-
-  if (!requiresAuth(pathname)) {
-    return NextResponse.next()
-  }
 
   // Check for session cookie existence first (fast check)
   const sessionToken =
@@ -34,11 +16,12 @@ export async function middleware(request: NextRequest) {
   }
 
   // Validate session by checking the session_data cookie which contains expiry
+  // (its own top-level expiresAt is only the 5-minute life of that cached copy)
   const sessionData = request.cookies.get('better-auth.session_data')
   if (sessionData?.value) {
     try {
       const decoded = JSON.parse(atob(sessionData.value.split('.')[0] || '{}'))
-      const expiresAt = decoded?.expiresAt || decoded?.session?.session?.expiresAt
+      const expiresAt = decoded?.session?.session?.expiresAt
       if (expiresAt && new Date(expiresAt) < new Date()) {
         // Session expired — clear cookies and redirect
         const signInUrl = new URL('/sign-in', request.url)
@@ -56,6 +39,12 @@ export async function middleware(request: NextRequest) {
   return NextResponse.next()
 }
 
+// Only the authenticated surfaces need a session. Everything else — the
+// landing page, city-specific landings, legal pages (privacy, terms,
+// confidentiality), auth pages, validate, API routes, static assets — is public
+// or checks access itself: the middleware doesn't even run there. Listing what
+// is protected (rather than an ever-growing allowlist) means new marketing
+// pages ship without ever having to touch this file again.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)'],
+  matcher: ['/dashboard/:path*', '/admin/:path*', '/onboarding/:path*'],
 }

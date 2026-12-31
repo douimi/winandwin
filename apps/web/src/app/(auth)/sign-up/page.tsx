@@ -4,9 +4,9 @@ import { getPublicSignupEnabled } from '@/lib/platform-flags'
 import { SignUpForm } from './sign-up-form'
 
 export const metadata: Metadata = {
-  title: 'Create your account — Free 14-day trial',
+  title: 'Créer un compte',
   description:
-    'Start engaging your customers with QR-code games. Free 14-day trial, no credit card required. Set up your first game in under 10 minutes.',
+    'Créez votre compte Win & Win : une roue, une machine à sous ou une boîte mystère à jouer par QR code dans votre commerce.',
   alternates: { canonical: '/sign-up' },
 }
 

@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import QRCode from 'qrcode'
 import { getPlayerUrl } from '@/lib/player-url'
 
+// The image only depends on the URL. Browsers keep it a day, the CDN until the
+// next deployment (the player address is a build-time setting).
+const CACHE_CONTROL = 'public, max-age=86400, s-maxage=31536000'
+
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
@@ -27,6 +31,7 @@ export async function GET(
       headers: {
         'Content-Type': 'image/svg+xml',
         'Content-Disposition': `inline; filename="${filename}.svg"`,
+        'Cache-Control': CACHE_CONTROL,
       },
     })
   }
@@ -42,6 +47,7 @@ export async function GET(
     headers: {
       'Content-Type': 'image/png',
       'Content-Disposition': `inline; filename="${filename}.png"`,
+      'Cache-Control': CACHE_CONTROL,
     },
   })
 }

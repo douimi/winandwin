@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useState } from 'react'
+import { seedApiToken } from './api'
 
 interface MerchantContextValue {
   merchantId: string
@@ -14,13 +15,20 @@ export function MerchantProvider({
   merchantId,
   merchantTier,
   merchantSlug,
+  apiToken,
   children,
 }: {
   merchantId: string
   merchantTier?: string
   merchantSlug?: string
+  /** Lets the page call the API right away, see seedApiToken */
+  apiToken?: string
   children: React.ReactNode
 }) {
+  // During the first render: children call the API from their effects, which
+  // run before any effect of this component
+  useState(() => apiToken && seedApiToken(apiToken))
+
   return (
     <MerchantContext.Provider
       value={{ merchantId, merchantTier: merchantTier ?? 'free', merchantSlug: merchantSlug ?? null }}

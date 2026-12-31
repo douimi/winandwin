@@ -4,103 +4,56 @@ import { Button } from '@winandwin/ui'
 import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { signIn } from '@/lib/auth-client'
+import { useApp } from '@/lib/i18n/app-lang-context'
+import { AuthError } from './auth-frame'
+import { AUTH_TEXT } from './text'
 
-// One-click Google OAuth button used by both sign-in and sign-up forms.
-// The caller decides where to land after auth via callbackURL:
-//   /dashboard   — for existing users signing in
-//   /onboarding  — for new sign-ups, so they can finish creating a merchant
-//
-// The `enabled` prop is set by each auth page's server component after
-// reading process.env.GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET. That keeps
-// the server-side env check off the client bundle: no NEXT_PUBLIC_* var
-// is needed, and no bogus "Provider not found" click ever fires.
-export function GoogleButton({
-  label,
-  callbackURL,
-  enabled,
-}: {
-  label: string
-  callbackURL: string
-  enabled: boolean
-}) {
-  if (!enabled) return null
-  return <GoogleButtonImpl label={label} callbackURL={callbackURL} />
-}
-
-// Divider ("— or —") to place between the Google button and the email form.
-// Renders nothing when Google is disabled, so the auth form doesn't have a
-// dangling divider hanging above it.
-export function GoogleDivider({
-  label = 'or',
-  enabled,
-}: {
-  label?: string
-  enabled: boolean
-}) {
-  if (!enabled) return null
-  return (
-    <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wider text-muted-foreground">
-      <span className="h-px flex-1 bg-border" />
-      <span>{label}</span>
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  )
-}
-
-function GoogleButtonImpl({ label, callbackURL }: { label: string; callbackURL: string }) {
+/**
+ * Google sign-in, then the divider before the email form. `enabled` comes from
+ * the page's server component, which checks that the Google keys exist.
+ * callbackURL: /dashboard for sign-in, /onboarding for new accounts.
+ */
+export function GoogleSignIn({ callbackURL, enabled }: { callbackURL: string; enabled: boolean }) {
+  const t = AUTH_TEXT[useApp().lang]
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  if (!enabled) return null
 
   async function handleClick() {
     setLoading(true)
-    setError('')
+    setFailed(false)
     try {
+      // On success better-auth leaves the page; an answer here is a failure
       const result = await signIn.social({ provider: 'google', callbackURL })
-      // Better-auth performs a full-page redirect for OAuth flows; if we
-      // land here without a redirect the request failed.
-      if (result?.error) {
-        setError(result.error.message || 'Google sign-in failed. Try again.')
-        setLoading(false)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed. Try again.')
-      setLoading(false)
+      if (!result?.error) return
+    } catch {
+      // Same message as a refused request
     }
+    setFailed(true)
+    setLoading(false)
   }
 
   return (
-    <div className="space-y-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        onClick={handleClick}
-        disabled={loading}
-        className="h-11 w-full font-semibold"
-      >
-        {loading ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Redirecting…
-          </>
-        ) : (
-          <>
-            <GoogleGlyph />
-            {label}
-          </>
-        )}
+    <div className="mb-6 space-y-4">
+      <Button type="button" variant="outline" size="lg" onClick={handleClick} disabled={loading} className="w-full">
+        {loading ? <Loader2 className="animate-spin" /> : <GoogleGlyph />}
+        {loading ? t.googleBusy : t.google}
       </Button>
-      {error && (
-        <p className="text-center text-xs text-destructive">{error}</p>
-      )}
+      {failed && <AuthError>{t.googleError}</AuthError>}
+      <div className="flex items-center gap-3 text-sm text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        {t.or}
+        <span className="h-px flex-1 bg-border" />
+      </div>
     </div>
   )
 }
 
-// Multi-colour Google "G" mark — inline so no image asset is needed.
+/** Google's own mark, in its own colours. */
 function GoogleGlyph() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.48h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"

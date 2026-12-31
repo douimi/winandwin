@@ -3,8 +3,7 @@ import { requireSessionWithMerchant } from '@/lib/session'
 import { MerchantProvider } from '@/lib/merchant-context'
 import { AppLangProvider } from '@/lib/i18n/app-lang-context'
 import { DashboardShell } from './dashboard-shell'
-import { fetchMerchant } from '@/lib/api'
-import { createApiToken } from '@/lib/api-token'
+import { getApiToken, getCurrentMerchant } from '@/lib/current-merchant'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { session, merchantId, isAdmin } = await requireSessionWithMerchant()
@@ -16,36 +15,23 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect('/onboarding')
   }
 
-  let merchantName: string | undefined
-  let merchantSlug: string | undefined
-  let merchantTier: string | undefined
-
-  if (merchantId) {
-    try {
-      const merchant = await fetchMerchant(
-        merchantId,
-        await createApiToken(session.user.id, merchantId),
-      )
-      merchantName = merchant.name
-      merchantSlug = merchant.slug
-      merchantTier = merchant.subscriptionTier
-    } catch {
-      // API may be offline during dev — proceed without merchant details
-    }
-  }
+  // Null when the API is offline: the shell then renders without its details
+  const merchant = merchantId ? await getCurrentMerchant(session.user.id, merchantId) : null
+  const apiToken = merchantId ? await getApiToken(session.user.id, merchantId) : undefined
 
   return (
     <AppLangProvider>
       <MerchantProvider
         merchantId={merchantId ?? ''}
-        merchantTier={merchantTier}
-        merchantSlug={merchantSlug}
+        merchantTier={merchant?.subscriptionTier}
+        merchantSlug={merchant?.slug}
+        apiToken={apiToken}
       >
         <DashboardShell
           user={session.user}
-          merchantName={merchantName}
-          merchantSlug={merchantSlug}
-          merchantTier={merchantTier}
+          merchantName={merchant?.name}
+          merchantSlug={merchant?.slug}
+          merchantTier={merchant?.subscriptionTier}
           isAdmin={isAdmin}
         >
           {children}

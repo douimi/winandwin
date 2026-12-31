@@ -9,8 +9,8 @@ import { OnboardingForm } from './onboarding-form'
 // are bounced straight to /dashboard.
 
 export const metadata: Metadata = {
-  title: 'Set up your business — Win & Win',
-  description: 'Tell us about your business to finish setting up your Win & Win account.',
+  title: 'Votre commerce',
+  description: 'Dites-nous quel est votre commerce pour ouvrir votre espace Win & Win.',
   robots: { index: false, follow: false },
 }
 

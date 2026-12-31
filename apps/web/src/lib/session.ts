@@ -1,16 +1,16 @@
 import { eq } from 'drizzle-orm'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { cache } from 'react'
 import { users } from '@winandwin/db'
 import { auth } from './auth'
 import { getDb } from './db'
 
-export async function getSession() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
-  return session
-}
+// Layouts and pages of one request each need the session and the user row:
+// React's cache makes them share a single lookup. It never outlives a request.
+export const getSession = cache(async () => {
+  return auth.api.getSession({ headers: await headers() })
+})
 
 export async function requireSession() {
   const session = await getSession()
@@ -25,15 +25,15 @@ export async function requireSession() {
  * Queries the user row because better-auth does not expose custom columns
  * on the session object by default.
  */
-export async function getUserInfo(userId: string): Promise<{ merchantId: string | null; isAdmin: boolean }> {
-  const db = getDb()
-  const row = await db
-    .select({ merchantId: users.merchantId, isAdmin: users.isAdmin })
-    .from(users)
-    .where(eq(users.id, userId))
-    .then((rows) => rows[0])
-  return { merchantId: row?.merchantId ?? null, isAdmin: row?.isAdmin ?? false }
-}
+export const getUserInfo = cache(
+  async (userId: string): Promise<{ merchantId: string | null; isAdmin: boolean }> => {
+    const [row] = await getDb()
+      .select({ merchantId: users.merchantId, isAdmin: users.isAdmin })
+      .from(users)
+      .where(eq(users.id, userId))
+    return { merchantId: row?.merchantId ?? null, isAdmin: row?.isAdmin ?? false }
+  },
+)
 
 /** @deprecated Use getUserInfo instead */
 export async function getMerchantId(userId: string): Promise<string | null> {
