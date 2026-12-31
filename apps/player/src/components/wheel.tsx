@@ -7,6 +7,7 @@ import { useT } from '../lib/i18n'
 import { buildWheelSegments, findTargetIndex, fitLabel } from '../lib/wheel-segments'
 import type { GameProps } from '../types'
 import { PrizeList } from './prize-list'
+import { ShopLogo } from './shop-logo'
 
 /** Drawing units of the SVG; the disc has a radius of 100 */
 const R = 100
@@ -142,7 +143,7 @@ export function Wheel({ prizes, theme, spinning, result, onPlay, onDone, shopNam
             )
           })}
           <div class="wheel-hub">
-            {logo ? <img src={logo} alt="" /> : <span>{shopName.charAt(0).toUpperCase()}</span>}
+            <ShopLogo src={logo} name={shopName} />
           </div>
           <div class="wheel-pointer" ref={pointer}>
             <svg viewBox="0 0 40 52">

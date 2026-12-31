@@ -26,6 +26,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  /* Most transparent logos are drawn for a white page */
+  background: #fff;
 }
 
 .shop-name {

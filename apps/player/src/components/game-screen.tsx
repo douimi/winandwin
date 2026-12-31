@@ -4,6 +4,7 @@ import type { GameConfig, GameProps } from '../types'
 import { ActionSheet } from './action-sheet'
 import { MysteryBox } from './mystery-box'
 import { Page } from './page'
+import { ShopLogo } from './shop-logo'
 import { Slots } from './slots'
 import { Wheel } from './wheel'
 
@@ -55,9 +56,7 @@ function ShopHeader({ config }: { config: GameConfig }) {
     <header class="shop">
       {config.showLogo !== false && (
         <span class="shop-logo">
-          {merchantLogo
-            ? <img src={merchantLogo} alt={config.showName === false ? merchantName : ''} />
-            : merchantName.charAt(0).toUpperCase()}
+          <ShopLogo src={merchantLogo} name={merchantName} alt={config.showName === false ? merchantName : ''} />
         </span>
       )}
       {config.showName !== false && <span class="shop-name">{merchantName}</span>}
