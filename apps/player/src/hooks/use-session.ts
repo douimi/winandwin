@@ -95,7 +95,7 @@ export function useSession() {
       return setScreen('register')
     }
     const usedUp = !state.canPlay && state.playsToday >= state.maxPlaysPerDay
-    if (state.hasWonInCooldown || state.allCtasCompleted || usedUp) return setScreen('already-played')
+    if (state.hasWonInCooldown || state.maxWinsReached || state.allCtasCompleted || usedUp) return setScreen('already-played')
     setCompletedActions(state.completedActionsToday)
     setScreen('game')
   }

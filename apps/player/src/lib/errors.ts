@@ -9,6 +9,7 @@ const API_CODES: Record<string, ErrorKind> = {
   ACTIONS_REQUIRED: 'notReady',
   ALREADY_WON: 'played',
   COOLDOWN_ACTIVE: 'played',
+  MAX_WINS_REACHED: 'played',
   ALL_CTAS_COMPLETED: 'played',
   MONTHLY_LIMIT_REACHED: 'monthlyLimit',
   MERCHANT_DISABLED: 'disabled',

@@ -470,6 +470,8 @@ playRouter.post('/:slug/spin', async (c) => {
             subscriptionTier: merchants.subscriptionTier,
             defaultGameId: merchants.defaultGameId,
             cooldownHours: merchants.cooldownHours,
+            winPeriodDays: merchants.winPeriodDays,
+            maxWinsPerPeriod: merchants.maxWinsPerPeriod,
             ctaMode: merchants.ctaMode,
           })
           .from(merchants)
@@ -577,7 +579,11 @@ playRouter.post('/:slug/spin', async (c) => {
           hardwareId: body.hardwareId,
         })
 
-    const [, recentPlays, allPlaysForActions, todayWinsPerPrize] = await db.batch([
+    const winPeriodStart = new Date(
+      Date.now() - (merchantData.winPeriodDays || 7) * 24 * 60 * 60 * 1000,
+    )
+
+    const [, recentPlays, allPlaysForActions, todayWinsPerPrize, winsInPeriod] = await db.batch([
       savePlayer,
       // Recent plays in cooldown period
       db
@@ -607,6 +613,17 @@ playRouter.post('/:slug/spin', async (c) => {
           ),
         )
         .groupBy(gamePlays.prizeId),
+      // Wins of this player over the merchant's win period, all games included
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(gamePlays)
+        .where(
+          and(
+            eq(gamePlays.playerId, playerId),
+            eq(gamePlays.result, 'win'),
+            gte(gamePlays.playedAt, winPeriodStart),
+          ),
+        ),
     ])
 
     // Check if player has already WON in the cooldown period
@@ -648,6 +665,17 @@ playRouter.post('/:slug/spin', async (c) => {
           {
             success: false,
             error: { code: 'COOLDOWN_ACTIVE', message: 'You have already played. Come back later!' },
+          },
+          429,
+        )
+      }
+
+      // Block if the player reached the merchant's limit of wins per period
+      if ((winsInPeriod[0]?.count ?? 0) >= (merchantData.maxWinsPerPeriod || 5)) {
+        return c.json(
+          {
+            success: false,
+            error: { code: 'MAX_WINS_REACHED', message: 'You reached the limit of wins. Come back later!' },
           },
           429,
         )

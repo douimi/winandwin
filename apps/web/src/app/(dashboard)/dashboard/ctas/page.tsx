@@ -1,559 +1,325 @@
 'use client'
 
-import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from '@winandwin/ui'
-import { useEffect, useState, useCallback } from 'react'
-import {
-  fetchCtas,
-  createCta,
-  updateCta,
-  deleteCta,
-  type CtaItem,
-  fetchMerchant,
-} from '@/lib/api'
-import { useMerchantId } from '@/lib/merchant-context'
-import { useApp } from '@/lib/i18n/app-lang-context'
+import { Button } from '@winandwin/ui'
 import { TIER_LIMITS } from '@winandwin/shared/constants'
+import { Plus, Smartphone } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { EmptyState, PageHeader } from '@/components/app-ui'
+import { fetchMerchant, type CtaItem } from '@/lib/api'
+import { useApp } from '@/lib/i18n/app-lang-context'
+import { useMerchantId, useMerchantTier } from '@/lib/merchant-context'
+import { toDraft, type Draft } from '../settings/model'
+import { buildLook } from '../settings/player-preview/look'
+import { useMainGame } from '../settings/player-preview/use-main-game'
+import { Modal } from '../settings/ui/modal'
+import { Notice } from '../settings/ui/notice'
+import { ActionRow } from './action-row'
+import { AddAction } from './add-action'
+import { ACTIONS, actionName, findAction } from './catalog'
+import { CustomerPreview } from './customer-preview'
+import { hasTies } from './sequence'
+import { SortableList } from './sortable-list'
+import { ACTIONS_TEXT } from './text'
+import { useActions } from './use-actions'
 
-const CTA_TYPES = [
-  {
-    type: 'google_review',
-    label: 'Google Review',
-    icon: '\u2B50',
-    description: 'Ask customers to leave a Google review.',
-    configFields: [
-      { key: 'googlePlaceUrl', label: 'Google Place URL', placeholder: 'https://maps.google.com/...' },
-    ],
-  },
-  {
-    type: 'instagram_follow',
-    label: 'Instagram Follow',
-    icon: '\uD83D\uDCF8',
-    description: 'Ask customers to follow your Instagram.',
-    configFields: [
-      {
-        key: 'instagramHandle',
-        label: 'Instagram Handle',
-        placeholder: 'yourbusiness',
-      },
-    ],
-  },
-  {
-    type: 'email_collect',
-    label: 'Email Collection',
-    icon: '\u2709\uFE0F',
-    description: 'Collect customer emails for marketing.',
-    configFields: [],
-  },
-  {
-    type: 'visit_stamp',
-    label: 'Visit Stamp',
-    icon: '\uD83D\uDCCD',
-    description: 'Digital stamp for visit loyalty.',
-    configFields: [],
-  },
-  {
-    type: 'receipt_photo',
-    label: 'Receipt Photo',
-    icon: '\uD83E\uDDFE',
-    description: 'Ask customers to upload a receipt photo.',
-    configFields: [],
-  },
-  {
-    type: 'tripadvisor_review',
-    label: 'TripAdvisor Review',
-    icon: '\uD83C\uDFE8',
-    description: 'Ask customers to leave a TripAdvisor review.',
-    configFields: [
-      { key: 'tripadvisorUrl', label: 'TripAdvisor Listing URL', placeholder: 'https://tripadvisor.com/...' },
-    ],
-  },
-  {
-    type: 'facebook_like',
-    label: 'Facebook Like',
-    icon: '\uD83D\uDC4D',
-    description: 'Ask customers to like your Facebook page.',
-    configFields: [
-      { key: 'facebookUrl', label: 'Facebook Page URL', placeholder: 'https://facebook.com/yourbusiness' },
-    ],
-  },
-  {
-    type: 'tiktok_follow',
-    label: 'TikTok Follow',
-    icon: '\uD83C\uDFB5',
-    description: 'Ask customers to follow you on TikTok.',
-    configFields: [
-      { key: 'tiktokHandle', label: 'TikTok Handle', placeholder: 'yourbusiness' },
-    ],
-  },
-  {
-    type: 'book_appointment',
-    label: 'Book Appointment',
-    icon: '\uD83D\uDCC5',
-    description: 'Ask customers to book an appointment.',
-    configFields: [
-      { key: 'bookingUrl', label: 'Booking Page URL', placeholder: 'https://calendly.com/...' },
-    ],
-  },
-  {
-    type: 'whatsapp_join',
-    label: 'WhatsApp Join',
-    icon: '\uD83D\uDCAC',
-    description: 'Ask customers to join your WhatsApp group.',
-    configFields: [
-      { key: 'whatsappUrl', label: 'WhatsApp Group/Channel Link', placeholder: 'https://chat.whatsapp.com/...' },
-    ],
-  },
-  {
-    type: 'refer_friend',
-    label: 'Refer a Friend',
-    icon: '\uD83D\uDC65',
-    description: 'Ask customers to refer a friend.',
-    configFields: [],
-  },
-  {
-    type: 'survey_feedback',
-    label: 'Survey / Feedback',
-    icon: '\uD83D\uDCCB',
-    description: 'Collect customer feedback.',
-    configFields: [],
-  },
-] as const
+type Dialog = { kind: 'add' } | { kind: 'preview' } | { kind: 'remove'; cta: CtaItem } | { kind: 'last'; cta: CtaItem }
 
-export default function CtasPage() {
-  const { txt, lang } = useApp()
+export default function ActionsPage() {
+  const { lang } = useApp()
+  const text = ACTIONS_TEXT[lang]
   const merchantId = useMerchantId()
-  const [ctaList, setCtaList] = useState<CtaItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const actions = useActions(merchantId)
+  const { active, inactive, busy } = actions
+  const merchant = useMerchantDraft(merchantId)
+  const game = useMainGame(merchantId)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [addError, setAddError] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{ message: string; ok: boolean } | null>(null)
 
-  // Tier limit banner
-  const [tierLimitMessage, setTierLimitMessage] = useState<string | null>(null)
-
-  // Add CTA form
-  const [showAddForm, setShowAddForm] = useState(false)
-  const [newCtaType, setNewCtaType] = useState<string>(CTA_TYPES[0].type)
-  const [newCtaConfig, setNewCtaConfig] = useState<Record<string, string>>({})
-  const [addLoading, setAddLoading] = useState(false)
-
-  const loadCtas = useCallback(async () => {
-    if (!merchantId) {
-      setLoading(false)
-      return
-    }
-    try {
-      const data = await fetchCtas(merchantId)
-      setCtaList(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load CTAs')
-    } finally {
-      setLoading(false)
-    }
-  }, [merchantId])
+  const total = active.length + inactive.length
+  const maxActions = useActionLimit()
+  const canAdd = total < maxActions && total < ACTIONS.length
 
   useEffect(() => {
-    loadCtas()
-  }, [loadCtas])
+    if (!feedback?.ok) return
+    const timer = setTimeout(() => setFeedback(null), 3000)
+    return () => clearTimeout(timer)
+  }, [feedback])
 
-  // Check tier limits for the banner
-  useEffect(() => {
-    if (!merchantId) return
-    let cancelled = false
-    async function checkLimit() {
-      try {
-        const merchant = await fetchMerchant(merchantId)
-        const tier = merchant.subscriptionTier as keyof typeof TIER_LIMITS
-        const maxCtas = TIER_LIMITS[tier].maxCtas as number
-        if (maxCtas !== Infinity) {
-          const list = await fetchCtas(merchantId)
-          if (!cancelled && list.length >= maxCtas) {
-            setTierLimitMessage(
-              `You've reached the maximum of ${maxCtas} CTA${maxCtas !== 1 ? 's' : ''} for your ${tier} plan. Upgrade to add more.`,
-            )
-          }
-        }
-      } catch { /* non-critical */ }
-    }
-    checkLimit()
-    return () => { cancelled = true }
-  }, [merchantId])
-
-  function showSuccessFeedback(msg: string) {
-    setSuccessMessage(msg)
-    setError(null)
-    setTimeout(() => setSuccessMessage(null), 3000)
+  async function report(result: Promise<boolean>, message: string): Promise<boolean> {
+    const ok = await result
+    setFeedback({ message: ok ? message : text.actionError, ok })
+    return ok
   }
 
-  async function handleToggleEnabled(cta: CtaItem) {
-    setActionLoading(cta.id)
-    try {
-      await updateCta(cta.id, { enabled: !cta.enabled })
-      await loadCtas()
-      showSuccessFeedback(`${cta.type.replace(/_/g, ' ')} ${cta.enabled ? 'disabled' : 'enabled'}.`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update CTA')
-    } finally {
-      setActionLoading(null)
-    }
+  async function add(type: string, config: Record<string, string>) {
+    setAddError(null)
+    const refused = await actions.add(type, config)
+    if (refused) return setAddError(refused === 'limit' ? text.limitUnknown : text.actionError)
+    setDialog(null)
+    setFeedback({ message: text.added(actionName(type, lang)), ok: true })
   }
 
-  async function handleDelete(cta: CtaItem) {
-    setActionLoading(cta.id)
-    try {
-      await deleteCta(cta.id)
-      await loadCtas()
-      showSuccessFeedback(`${cta.type.replace(/_/g, ' ')} deleted.`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete CTA')
-    } finally {
-      setActionLoading(null)
+  function openAdd() {
+    setAddError(null)
+    setDialog({ kind: 'add' })
+  }
+
+  const isLast = (cta: CtaItem) => cta.enabled && active.length === 1
+  const toggle = (cta: CtaItem) => {
+    const name = actionName(cta.type, lang)
+    report(actions.toggle(cta), cta.enabled ? text.turnedOff(name) : text.turnedOn(name))
+  }
+
+  const rowProps = (cta: CtaItem) => {
+    return {
+      cta,
+      text,
+      lang,
+      busy,
+      onToggle: () => (isLast(cta) ? setDialog({ kind: 'last', cta }) : toggle(cta)),
+      onRemove: () => setDialog({ kind: 'remove', cta }),
+      onSaveLink: (value: string) => {
+        const key = findAction(cta.type).link?.configKey ?? ''
+        return report(actions.saveConfig(cta, { ...cta.config, [key]: value }), text.linkSaved)
+      },
     }
   }
 
-  async function handleUpdateWeight(cta: CtaItem, weight: number) {
-    setActionLoading(cta.id)
-    try {
-      await updateCta(cta.id, { weight })
-      await loadCtas()
-      showSuccessFeedback(`Priority updated to ${weight}.`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update priority')
-    } finally {
-      setActionLoading(null)
-    }
-  }
-
-  async function handleSaveConfig(cta: CtaItem, config: Record<string, unknown>) {
-    setActionLoading(cta.id)
-    try {
-      await updateCta(cta.id, { config })
-      await loadCtas()
-      showSuccessFeedback('Configuration saved.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save config')
-    } finally {
-      setActionLoading(null)
-    }
-  }
-
-  async function handleAddCta(e: React.FormEvent) {
-    e.preventDefault()
-    if (!merchantId) return
-
-    setAddLoading(true)
-    setError(null)
-    try {
-      await createCta({
-        merchantId,
-        type: newCtaType,
-        enabled: true,
-        weight: 1,
-        config: newCtaConfig,
-      })
-      await loadCtas()
-      setShowAddForm(false)
-      setNewCtaConfig({})
-      showSuccessFeedback('CTA added successfully.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add CTA')
-    } finally {
-      setAddLoading(false)
-    }
-  }
-
-  // Determine which CTA types are already configured
-  const existingTypes = new Set(ctaList.map((c) => c.type))
-  const availableTypes = CTA_TYPES.filter((t) => !existingTypes.has(t.type))
-
-  const selectedNewCtaDef = CTA_TYPES.find((t) => t.type === newCtaType)
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-bold">{txt.ctasTitle}</h1>
-        <Card>
-          <CardContent className="flex items-center justify-center py-12">
-            <p className="text-sm text-muted-foreground">{txt.commonLoading}</p>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
+  const addButton = (
+    <Button type="button" className="h-11 sm:h-10" onClick={openAdd}>
+      <Plus />
+      {text.add}
+    </Button>
+  )
+  const preview = merchant && (
+    <CustomerPreview look={buildLook(merchant, game)} actions={active} text={text} />
+  )
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{txt.ctasTitle}</h1>
-        {availableTypes.length > 0 && !showAddForm && (
-          <Button onClick={() => {
-            setNewCtaType(availableTypes[0]!.type)
-            setNewCtaConfig({})
-            setShowAddForm(true)
-          }}>
-            {txt.ctasAddButton}
-          </Button>
-        )}
-      </div>
-
-      <p className="text-sm text-muted-foreground">
-        {txt.ctasSubtitle}
-      </p>
-
-      <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-        {'\u2139\uFE0F'} {lang === 'fr'
-          ? 'Les joueurs voient une action par visite, dans l\'ordre d\'affichage. R\u00E9glez le num\u00E9ro d\'ordre sur chaque CTA (1 = affich\u00E9 en premier, etc.).'
-          : 'Players see one action per visit, in display order. Set the order number on each CTA: 1 = shown first, 2 = shown second, etc.'}
-      </div>
-
-      {tierLimitMessage && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          {tierLimitMessage}{' '}
-          <a href="/dashboard/upgrade" className="font-medium underline">
-            {lang === 'fr' ? 'Voir les plans' : 'Upgrade now'}
-          </a>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-          {successMessage}
-        </div>
-      )}
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {error}
-        </div>
-      )}
-
-      {/* Existing CTAs */}
-      {ctaList.length === 0 && !showAddForm ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <p className="text-4xl">{'\uD83D\uDD17'}</p>
-            <p className="mt-2 text-lg font-medium">
-              {lang === 'fr' ? 'Aucun CTA configuré' : 'No CTAs configured'}
-            </p>
-            <p className="text-sm text-muted-foreground mb-4">
-              {txt.ctasEmpty}
-            </p>
-            <Button onClick={() => {
-              setNewCtaType(CTA_TYPES[0].type)
-              setNewCtaConfig({})
-              setShowAddForm(true)
-            }}>
-              {lang === 'fr' ? 'Ajouter mon premier CTA' : 'Add Your First CTA'}
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-4">
-          {ctaList.map((cta) => {
-            const ctaDef = CTA_TYPES.find((t) => t.type === cta.type)
-            return (
-              <CtaCard
-                key={cta.id}
-                cta={cta}
-                label={ctaDef?.label ?? cta.type}
-                icon={ctaDef?.icon ?? '\uD83C\uDFAF'}
-                description={ctaDef?.description ?? ''}
-                configFields={ctaDef?.configFields ?? []}
-                loading={actionLoading === cta.id}
-                onToggle={() => handleToggleEnabled(cta)}
-                onDelete={() => handleDelete(cta)}
-                onSaveConfig={(config) => handleSaveConfig(cta, config)}
-                onUpdateWeight={(weight) => handleUpdateWeight(cta, weight)}
-              />
-            )
-          })}
-        </div>
-      )}
-
-      {/* Add CTA form */}
-      {showAddForm && (
-        <Card className="border-primary/30">
-          <CardHeader>
-            <CardTitle>{lang === 'fr' ? 'Ajouter un CTA' : 'Add New CTA'}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleAddCta} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="ctaType">{lang === 'fr' ? 'Type d\'action' : 'Action Type'}</Label>
-                <select
-                  id="ctaType"
-                  value={newCtaType}
-                  onChange={(e) => {
-                    setNewCtaType(e.target.value)
-                    setNewCtaConfig({})
-                  }}
-                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                >
-                  {availableTypes.map((t) => (
-                    <option key={t.type} value={t.type}>
-                      {t.icon} {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedNewCtaDef?.description && (
-                <p className="text-sm text-muted-foreground">{selectedNewCtaDef.description}</p>
-              )}
-
-              {selectedNewCtaDef?.configFields.map((field) => (
-                <div key={field.key} className="space-y-2">
-                  <Label htmlFor={`new-${field.key}`}>{field.label}</Label>
-                  <Input
-                    id={`new-${field.key}`}
-                    value={newCtaConfig[field.key] ?? ''}
-                    onChange={(e) =>
-                      setNewCtaConfig((prev) => ({ ...prev, [field.key]: e.target.value }))
-                    }
-                    placeholder={field.placeholder}
-                  />
-                </div>
-              ))}
-
-              <div className="flex gap-3">
-                <Button type="submit" disabled={addLoading}>
-                  {addLoading ? (lang === 'fr' ? 'Ajout…' : 'Adding...') : txt.ctasAddButton}
-                </Button>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <PageHeader
+        title={text.title}
+        description={text.description}
+        actions={
+          total > 0 && (
+            <>
+              {canAdd && addButton}
+              {active.length > 0 && (
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setShowAddForm(false)}
+                  className="h-11 sm:h-10 lg:hidden"
+                  onClick={() => setDialog({ kind: 'preview' })}
                 >
-                  Cancel
+                  <Smartphone />
+                  {text.openPreview}
                 </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+              )}
+            </>
+          )
+        }
+      />
+
+      {!merchantId ? (
+        <EmptyState title={text.noMerchant} />
+      ) : actions.failed ? (
+        <EmptyState title={text.loadError} action={<Button onClick={actions.load}>{text.retry}</Button>} />
+      ) : actions.loading ? (
+        <ActionsSkeleton />
+      ) : total === 0 ? (
+        <EmptyState title={text.emptyTitle} action={addButton}>
+          {text.emptyBody}
+        </EmptyState>
+      ) : (
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0 space-y-8">
+            {active.length === 0 ? (
+              <Notice tone="danger">{text.noneActive}</Notice>
+            ) : (
+              <section>
+                <h2 className="text-xl">{text.sequence}</h2>
+                <p className="mb-4 mt-1 text-sm text-muted-foreground">
+                  {text.sequenceHelp(active.length)}{' '}
+                  <a href="/dashboard/settings#rules" className="font-semibold text-foreground underline underline-offset-4">
+                    {text.rulesLink}
+                  </a>
+                </p>
+                {hasTies(active) && (
+                  <Notice tone="warning" className="mb-4">
+                    <p>{text.orderUnset}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-2 text-foreground"
+                      disabled={busy}
+                      onClick={() => report(actions.reorder(active), text.orderSaved)}
+                    >
+                      {text.orderKeep}
+                    </Button>
+                  </Notice>
+                )}
+                <SortableList
+                  items={active}
+                  label={(cta, i) => text.position(actionName(cta.type, lang), i + 1, active.length)}
+                  onReorder={(next) => report(actions.reorder(next), text.orderSaved)}
+                >
+                  {(cta, order) => <ActionRow {...rowProps(cta)} order={order} />}
+                </SortableList>
+              </section>
+            )}
+            {inactive.length > 0 && (
+              <section>
+                <h2 className="mb-3 text-xl">{text.inactive}</h2>
+                <ul className="space-y-3">
+                  {inactive.map((cta) => (
+                    <li key={cta.id}>
+                      <ActionRow {...rowProps(cta)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {!canAdd && (
+              <p className="text-sm text-muted-foreground">
+                {total >= ACTIONS.length ? (
+                  text.allAdded
+                ) : (
+                  <>
+                    {text.limitReached(maxActions)}{' '}
+                    <a href="/dashboard/upgrade" className="font-semibold text-primary underline-offset-4 hover:underline">
+                      {text.seePlans}
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+          {active.length > 0 && (
+            <aside className="sticky top-20 hidden w-[18rem] lg:block">
+              <h2 className="mb-4 text-center text-xl">{text.preview}</h2>
+              {preview}
+            </aside>
+          )}
+        </div>
+      )}
+
+      <Feedback feedback={feedback} />
+
+      {dialog?.kind === 'add' && (
+        <AddAction
+          taken={new Set([...active, ...inactive].map((cta) => cta.type))}
+          text={text}
+          lang={lang}
+          error={addError}
+          onAdd={add}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'preview' && (
+        <Modal title={text.preview} closeLabel={text.close} onClose={() => setDialog(null)}>
+          {preview}
+        </Modal>
+      )}
+      {dialog?.kind === 'last' && (
+        <Modal title={text.lastTitle} closeLabel={text.close} onClose={() => setDialog(null)}>
+          <p className="text-[15px] text-muted-foreground">{text.lastBody}</p>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse">
+            <Button type="button" variant="ink" className="h-11" onClick={() => setDialog(null)}>
+              {text.lastKeep}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => {
+                setDialog(null)
+                toggle(dialog.cta)
+              }}
+            >
+              {text.lastConfirm}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {dialog?.kind === 'remove' && (
+        <Modal
+          title={text.removeTitle(actionName(dialog.cta.type, lang))}
+          closeLabel={text.close}
+          onClose={() => setDialog(null)}
+        >
+          <p className="text-[15px] text-muted-foreground">{text.removeBody}</p>
+          {isLast(dialog.cta) && (
+            <Notice tone="warning" className="mt-4">
+              {text.lastBody}
+            </Notice>
+          )}
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse">
+            <Button
+              type="button"
+              variant="destructive"
+              className="h-11"
+              onClick={() => {
+                setDialog(null)
+                report(actions.remove(dialog.cta), text.removed(actionName(dialog.cta.type, lang)))
+              }}
+            >
+              {text.removeConfirm}
+            </Button>
+            <Button type="button" variant="outline" className="h-11" onClick={() => setDialog(null)}>
+              {text.cancel}
+            </Button>
+          </div>
+        </Modal>
       )}
     </div>
   )
 }
 
-function CtaCard({
-  cta,
-  label,
-  icon,
-  description,
-  configFields,
-  loading: cardLoading,
-  onToggle,
-  onDelete,
-  onSaveConfig,
-  onUpdateWeight,
-}: {
-  cta: CtaItem
-  label: string
-  icon: string
-  description: string
-  configFields: readonly { key: string; label: string; placeholder?: string }[]
-  loading: boolean
-  onToggle: () => void
-  onDelete: () => void
-  onSaveConfig: (config: Record<string, unknown>) => void
-  onUpdateWeight: (weight: number) => void
-}) {
-  const [editConfig, setEditConfig] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {}
-    for (const field of configFields) {
-      initial[field.key] = (cta.config[field.key] as string) ?? ''
-    }
-    return initial
-  })
+function useActionLimit(): number {
+  const tier = useMerchantTier() as keyof typeof TIER_LIMITS
+  return TIER_LIMITS[tier]?.maxCtas ?? TIER_LIMITS.free.maxCtas
+}
 
-  const hasConfigFields = configFields.length > 0
+/** Only for the preview: the page works without it. */
+function useMerchantDraft(merchantId: string): Draft | null {
+  const [draft, setDraft] = useState<Draft | null>(null)
+  useEffect(() => {
+    if (!merchantId) return
+    fetchMerchant(merchantId)
+      .then((merchant) => setDraft(toDraft(merchant)))
+      .catch(() => {})
+  }, [merchantId])
+  return draft
+}
 
-  function handleSave() {
-    onSaveConfig(editConfig)
-  }
-
+function Feedback({ feedback }: { feedback: { message: string; ok: boolean } | null }) {
   return (
-    <Card className={!cta.enabled ? 'opacity-60' : ''}>
-      <CardContent className="pt-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0 flex-1">
-            <span className="text-2xl">{icon}</span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h3 className="font-medium">{label}</h3>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                    cta.enabled
-                      ? 'bg-green-100 text-green-800'
-                      : 'bg-gray-100 text-gray-600'
-                  }`}
-                >
-                  {cta.enabled ? 'Enabled' : 'Disabled'}
-                </span>
-              </div>
-              <p className="text-sm text-muted-foreground mt-1">{description}</p>
-              <div className="flex items-center gap-2 mt-2">
-                <Label className="text-xs text-muted-foreground">Priority:</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={cta.weight}
-                  onChange={(e) => {
-                    const val = Number.parseInt(e.target.value, 10)
-                    if (val >= 1 && val <= 10) onUpdateWeight(val)
-                  }}
-                  className="h-7 w-16 text-xs text-center"
-                  disabled={cardLoading}
-                />
-                <span className="text-xs text-muted-foreground">(1-10, higher = shown first)</span>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onToggle}
-              disabled={cardLoading}
-            >
-              {cta.enabled ? 'Disable' : 'Enable'}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onDelete}
-              disabled={cardLoading}
-              className="text-destructive hover:text-destructive"
-            >
-              Delete
-            </Button>
-          </div>
-        </div>
+    <div role="status" className="pointer-events-none fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex justify-center lg:bottom-6 lg:left-64">
+      {feedback && (
+        <p
+          className={`rounded-lg px-4 py-3 text-sm font-semibold shadow-lg ${
+            feedback.ok ? 'bg-foreground text-background' : 'bg-destructive text-destructive-foreground'
+          }`}
+        >
+          {feedback.message}
+        </p>
+      )}
+    </div>
+  )
+}
 
-        {hasConfigFields && (
-          <div className="mt-4 space-y-3 rounded-lg bg-muted/50 p-4">
-            {configFields.map((field) => (
-              <div key={field.key} className="space-y-1">
-                <Label htmlFor={`${cta.id}-${field.key}`} className="text-xs">
-                  {field.label}
-                </Label>
-                <Input
-                  id={`${cta.id}-${field.key}`}
-                  value={editConfig[field.key] ?? ''}
-                  onChange={(e) =>
-                    setEditConfig((prev) => ({ ...prev, [field.key]: e.target.value }))
-                  }
-                  placeholder={field.placeholder}
-                  className="h-8 text-sm"
-                />
-              </div>
-            ))}
-            <Button size="sm" onClick={handleSave} disabled={cardLoading}>
-              {cardLoading ? 'Saving...' : 'Save Config'}
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+function ActionsSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="space-y-3">
+        <div className="skeleton mb-5 h-7 w-64" />
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="skeleton h-32 rounded-xl" />
+        ))}
+      </div>
+      <div className="skeleton hidden h-[34rem] rounded-2xl lg:block" />
+    </div>
   )
 }

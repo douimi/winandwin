@@ -9,7 +9,7 @@ import type { AppEnv } from '../types'
 
 const updateCtaSchema = z.object({
   enabled: z.boolean().optional(),
-  weight: z.number().int().min(1).max(10).optional(),
+  weight: z.number().int().min(1).max(20).optional(),
   config: z.record(z.unknown()).optional(),
 })
 

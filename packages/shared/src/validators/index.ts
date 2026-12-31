@@ -146,7 +146,7 @@ export const ctaTypeSchema = z.enum([
 export const createCtaSchema = z.object({
   type: ctaTypeSchema,
   enabled: z.boolean().default(true),
-  weight: z.number().int().min(1).max(10).default(1),
+  weight: z.number().int().min(1).max(20).default(1),
   config: z.record(z.unknown()).default({}),
 })
 
