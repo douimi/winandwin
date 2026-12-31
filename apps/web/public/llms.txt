@@ -1,39 +1,35 @@
 # Win & Win
 
-> Gamified customer-loyalty SaaS for restaurants, cafés, bars, gyms, salons and other brick-and-mortar businesses in Morocco, France and the wider EU. Every visit becomes a chance to spin, scratch or open a prize — behind a single QR code.
+> QR code games for cafés, restaurants, salons and shops in Morocco and France. Customers scan a QR code in the shop, do one action the owner chose (for example a Google review or an Instagram follow), play a game and can win a coupon to use in that shop.
 
-Win & Win lets any physical business publish an interactive prize game (Wheel of Fortune, Slot Machine, or Mystery Box) accessible via a QR code placed on menus, table tents, receipts or storefronts. Before spinning, the customer completes a marketing action (Google review, Instagram follow, WhatsApp opt-in, email capture, and more), which turns walk-ins into measurable growth: reviews, followers, repeat visits, and captured leads.
+Win & Win is a web service based in Casablanca, Morocco. Shop owners create a game, set its prizes and odds, and print its QR code. Customers play in their phone's browser, with no app to install.
 
-Coupons issued for winning plays are time-limited (activation delay + expiration configurable per prize) and can carry redemption conditions ("under condition of consumption", etc.). Coupons are delivered by email and validated in-store via a scannable QR code and a staff PIN.
+## Pages
 
-## Product
+- [Home page in French](https://winandwin.club/): how it works, playable games, pricing, questions, contact.
+- [Home page in English](https://winandwin.club/en)
+- [How it works](https://winandwin.club/en#how-it-works)
+- [Games](https://winandwin.club/en#games): wheel, slot machine, mystery box.
+- [Pricing](https://winandwin.club/en#plans)
+- [Questions](https://winandwin.club/en#faq)
+- [Contact](https://winandwin.club/en#contact)
 
-- [Landing page](https://winandwin.club/): overview, features, pricing.
-- [How it works](https://winandwin.club/#how-it-works): 3-step setup (create game → share QR code → customers play & win).
-- [Games](https://winandwin.club/#games): Wheel of Fortune, Slot Machine, Mystery Box.
-- [Why merchants pick us](https://winandwin.club/#features): Google Reviews growth, Instagram follows, smart coupons, live analytics, device-fingerprint fraud protection, custom branding, multi-language.
-- [Pricing](https://winandwin.club/#plans): Starter 299 MAD/mo (500 plays/mo), Pro 599 MAD/mo (2,000 plays/mo), Enterprise custom.
+## Facts
 
-## Key facts
+- Games: wheel of fortune, slot machine, mystery box.
+- Actions an owner can ask for include: Google review, TripAdvisor review, Instagram or TikTok follow, Facebook like, email, WhatsApp group. The customer confirms the action; the game does not read the review or check the follow.
+- Game languages, chosen by the owner: French, English, Spanish, Arabic.
+- Coupons are sent by email. Staff scan the coupon's QR code and enter a PIN; each coupon works once.
+- Per prize, the owner sets odds, daily and total winner limits, validity, activation delay and up to three conditions.
+- A winner's phone has to wait before winning again (24 hours by default, set by the owner).
+- Each game has its own link and QR code (PNG or SVG); the game behind the main QR code can be changed without reprinting.
+- Dashboard in French and English.
 
-- Founded and based in Casablanca, Morocco.
-- Live in under 10 minutes: create the game, download the QR code, place it in-store.
-- Supported languages on the customer-facing game: English, French, Spanish, Arabic.
-- All plans include a 14-day free trial. No credit card required to start.
-- 500+ businesses currently use the platform.
-- Coupons deliver a device-fingerprint-based fraud check to prevent multi-play from the same device.
-- Customer-facing player experience is a mobile web page — no app install required.
+## Pricing
 
-## Common questions
-
-- Is there a free trial? — Yes, 14 days on every plan, no credit card required.
-- How long does setup take? — Under 10 minutes for most merchants.
-- What games can I offer? — Wheel of Fortune, Slot Machine, Mystery Box, each fully configurable (prize catalogue, per-prize win rate, per-prize daily/lifetime cap, brand colors, atmosphere).
-- How does it drive Google reviews? — Reviews (or Instagram follows, WhatsApp joins, TripAdvisor reviews, etc.) are the "ticket" a customer completes before the game unlocks.
-- Which regions do you serve? — Morocco (primary), France and the wider EU. All content is available in English and French.
-
-## Contact
-
-- Sign up / trial: https://winandwin.club/sign-up
-- Sales: https://winandwin.club/#contact
-- Documentation for the customer-facing experience: https://winandwin.club/#how-it-works
+- Free trial of 14 days on every plan, no card required, no minimum term.
+- Starter: 299 MAD a month. 500 plays a month, 1 active game, 3 prizes per game, 3 types of action.
+- Pro: 599 MAD a month. 2,000 plays a month, 3 active games, 10 prizes per game, every type of action, CSV export, own colours.
+- Enterprise: custom price. Unlimited plays and games.
+- Yearly billing: 20% less.
+- When the monthly play limit is reached, the game stops until the next month or a change of plan.

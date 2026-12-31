@@ -1,50 +1,37 @@
-import type { CityMeta } from './cities'
-import { LandingBattle } from './landing-battle'
-import { LandingCaseStudies } from './landing-case-studies'
-import { LandingCityHero } from './landing-city-hero'
-import { LandingContact } from './landing-contact'
-import { LandingDashboardPreview } from './landing-dashboard-preview'
-import { LandingFeatures } from './landing-features'
-import { LandingFooter } from './landing-footer'
-import { LandingGames } from './landing-games'
-import { LandingHow } from './landing-how'
-import { LandingIndustries } from './landing-industries'
-import { LandingLangProvider } from './lang-context'
-import { LandingNav } from './landing-nav'
-import { LandingPlans } from './landing-plans'
-import { LandingRoiCalculator } from './landing-roi-calculator'
-import { LandingTicker } from './landing-ticker'
-import { LandingWhatsAppFab } from './landing-whatsapp-fab'
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { CITIES, type Country, cityPath, findCity } from './cities'
+import { COPY } from './copy'
+import { LandingPage } from './landing-page'
+import { marketingMetadata } from './routes'
+import type { Lang } from './text'
 
-/**
- * Shared shell for /maroc/[city] and /france/[city] pages.
- *
- * We reuse every landing section as-is and swap only the hero for a
- * city-personalised one. The lang provider keeps FR default + EN toggle
- * consistent with the root landing page.
- */
-export function CityPage({ city }: { city: CityMeta }) {
-  return (
-    <LandingLangProvider>
-      <div className="min-h-screen bg-background text-foreground">
-        <LandingNav />
-        <main>
-          <LandingCityHero city={city} />
-          <LandingTicker />
-          <LandingHow />
-          <LandingGames />
-          <LandingIndustries />
-          <LandingFeatures />
-          <LandingDashboardPreview />
-          <LandingCaseStudies />
-          <LandingBattle />
-          <LandingRoiCalculator />
-          <LandingPlans />
-          <LandingContact />
-        </main>
-        <LandingFooter />
-        <LandingWhatsAppFab />
-      </div>
-    </LandingLangProvider>
-  )
+interface CityProps {
+  params: Promise<{ city: string }>
+}
+
+/** Everything a /[country]/[city] route file exports, for one country and one language. */
+export function cityRoute(lang: Lang, country: Country) {
+  return {
+    generateStaticParams: () =>
+      CITIES.filter((city) => city.country === country).map((city) => ({ city: city.slug })),
+
+    async generateMetadata({ params }: CityProps): Promise<Metadata> {
+      const city = findCity(country, (await params).city)
+      if (!city) return {}
+      const { meta } = COPY[lang]
+      return marketingMetadata(
+        lang,
+        cityPath(city),
+        meta.cityTitle(city.name[lang]),
+        `${city.pitch[lang]} ${meta.description}`,
+      )
+    },
+
+    async Page({ params }: CityProps) {
+      const city = findCity(country, (await params).city)
+      if (!city) notFound()
+      return <LandingPage lang={lang} city={city} />
+    },
+  }
 }

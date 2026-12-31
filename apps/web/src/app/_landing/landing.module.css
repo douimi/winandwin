@@ -1,0 +1,28 @@
+/* Gift box blocks of the hero open once on load; the words never wait for them. */
+.unwrap { animation: unwrap 700ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes unwrap {
+  from { transform: translate(var(--from-x), var(--from-y)) scale(0.9); }
+}
+
+/* Prize arriving. */
+.pop { animation: pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes pop {
+  from { opacity: 0; transform: translateY(28px) scale(0.92); }
+}
+.fade { animation: fade 200ms ease-out both; }
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+/* Paper squares in the logo colours, thrown once per win. */
+.paper { animation: paper 1100ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes paper {
+  from { opacity: 1; transform: translate(0, 0) rotate(0); }
+  70% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)); }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .paper { display: none; }
+}
