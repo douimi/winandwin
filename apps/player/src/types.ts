@@ -25,6 +25,8 @@ export interface GameConfig {
     prizes: { id: string; name: string; emoji?: string }[]
   }
   requiredActions: { type: string; label: string; weight: number; config?: Record<string, string> }[]
+  /** Reviews offered after the game, with no effect on it */
+  invitations?: { type: string; config?: Record<string, string> }[]
   minActionsRequired: number
 }
 

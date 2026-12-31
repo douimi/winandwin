@@ -2,7 +2,7 @@ export const fr = {
   meta: {
     title: 'Win & Win : jeux à QR code pour cafés, restaurants et salons',
     description:
-      'Vos clients scannent un QR code, laissent un avis ou vous suivent, puis jouent pour gagner un coupon à utiliser chez vous. Essai gratuit de 14 jours, puis dès 299 MAD par mois.',
+      'Vos clients scannent un QR code, vous suivent ou laissent leur email, puis jouent pour gagner un coupon à utiliser chez vous. Essai gratuit de 14 jours, puis dès 299 MAD par mois.',
     cityTitle: (city: string) => `Jeux à QR code pour commerces à ${city} | Win & Win`,
     cityHeading: (city: string) => `Le jeu à QR code pour les commerces à ${city}`,
   },
@@ -25,7 +25,7 @@ export const fr = {
 
   hero: {
     title: 'Le jeu à QR code pour cafés, restaurants et salons',
-    lead: 'Le client scanne, laisse un avis ou vous suit sur Instagram, puis joue. S’il gagne, il revient avec son coupon.',
+    lead: 'Le client scanne, vous suit sur Instagram ou laisse son email, puis joue. S’il gagne, il revient avec son coupon.',
     fact: '14 jours d’essai gratuit, sans carte bancaire. Puis dès 299 MAD par mois.',
     tryLabel: 'Écrivez le nom de votre commerce',
     tryPlaceholder: 'Ex. Café Lina',
@@ -62,7 +62,7 @@ export const fr = {
       },
       {
         title: 'Il fait l’action que vous demandez',
-        text: 'Avis Google, abonnement Instagram ou TikTok, email, groupe WhatsApp : c’est vous qui choisissez.',
+        text: 'Abonnement Instagram ou TikTok, email, groupe WhatsApp : c’est vous qui choisissez.',
       },
       {
         title: 'Il joue',
@@ -196,8 +196,8 @@ export const fr = {
         a: 'Vous créez votre compte, vous choisissez un jeu, vous ajoutez vos cadeaux, puis vous téléchargez le QR code à imprimer (PNG ou SVG). Si vous préférez être accompagné, écrivez-nous sur WhatsApp.',
       },
       {
-        q: 'Le jeu vérifie-t-il l’avis ou l’abonnement ?',
-        a: 'Le jeu ouvre votre page Google ou Instagram, le client fait l’action puis la confirme pour jouer. Le jeu ne lit pas l’avis et ne contrôle pas l’abonnement.',
+        q: 'Et les avis Google ?',
+        a: 'Google interdit d’offrir un avantage en échange d’un avis. Le jeu propose donc votre page Google une fois la partie finie, à tous les clients, gagnants ou non. C’est facultatif et sans effet sur les gains.',
       },
       {
         q: 'Un client peut-il rejouer autant qu’il veut ?',

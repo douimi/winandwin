@@ -36,7 +36,7 @@ export function App() {
         if (result?.outcome === 'win') {
           return (
             <WinScreen
-              shopName={shopName}
+              config={config}
               theme={theme}
               result={result}
               registered={screen === 'result'}
@@ -57,7 +57,7 @@ export function App() {
           />
         )
       case 'already-played':
-        return playerState && <AlreadyPlayedScreen playerState={playerState} shopName={shopName} />
+        return playerState && <AlreadyPlayedScreen playerState={playerState} config={config} />
       case 'limit-reached':
         return <NoticeScreen title={t.gamePaused} text={fill(t.gamePausedMessage, { shop: shopName })} />
     }

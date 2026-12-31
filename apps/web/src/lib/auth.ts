@@ -5,6 +5,7 @@ import { APIError } from 'better-auth/api'
 import { eq } from 'drizzle-orm'
 import { users, sessions, accounts, verifications } from '@winandwin/db'
 import { getDb } from './db'
+import { sendPasswordResetEmail } from './password-reset-email'
 import { getPublicSignupEnabled } from './platform-flags'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,6 +46,10 @@ export function getAuth() {
       emailAndPassword: {
         enabled: true,
         minPasswordLength: 8,
+        resetPasswordTokenExpiresIn: 60 * 60,
+        revokeSessionsOnPasswordReset: true,
+        sendResetPassword: ({ user, url }, request) =>
+          sendPasswordResetEmail(user.email, url, request?.headers.get('x-ui-lang')),
       },
       // Google OAuth — enabled when both env vars are present. Kept optional
       // so local/preview envs without Google credentials still boot.

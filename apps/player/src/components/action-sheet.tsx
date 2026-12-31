@@ -102,7 +102,7 @@ function Todo({ config, action, slug, onPrepare, onComplete }: TodoProps) {
   const text = (texts: Record<string, string>) => texts[type]
   const todo = text(t.ctaDo)
 
-  if (type === 'email_collect' || type === 'survey_feedback') return <EmailTodo onComplete={onComplete} />
+  if (type === 'email_collect' || type === 'survey_feedback') return <EmailTodo shopName={config.merchantName} onComplete={onComplete} />
 
   if (type === 'receipt_photo') {
     return (
@@ -170,7 +170,7 @@ function Steps({ steps }: { steps: string[] }) {
   return <ol class="steps">{steps.map((step) => <li key={step}>{step}</li>)}</ol>
 }
 
-function EmailTodo({ onComplete }: { onComplete: (email: string) => void }) {
+function EmailTodo({ shopName, onComplete }: { shopName: string; onComplete: (email: string) => void }) {
   const t = useT().player
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
@@ -183,7 +183,7 @@ function EmailTodo({ onComplete }: { onComplete: (email: string) => void }) {
 
   return (
     <form class="form" onSubmit={submit} noValidate>
-      <EmailField value={email} error={error} hint={t.actionEmailHint} onInput={(v) => { setEmail(v); setError('') }} />
+      <EmailField value={email} error={error} hint={fill(t.actionEmailHint, { shop: shopName })} onInput={(v) => { setEmail(v); setError('') }} />
       <button class="button" type="submit">{t.submit}</button>
     </form>
   )

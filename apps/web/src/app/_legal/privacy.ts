@@ -104,7 +104,7 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'Nom (facultatif) et adresse email (facultatif) collectés via nos actions (Google Review, follow Instagram, etc.)',
+            'Nom (facultatif) et adresse email (facultatif) donnés par le joueur pour jouer ou recevoir son coupon, et transmis au commerce concerné',
             'Empreinte technique d\'appareil (device fingerprint) utilisée uniquement pour prévenir la fraude',
             'Historique de participation aux jeux (date, jeu, résultat, prix gagné)',
             'Coupons émis, validés ou expirés',
@@ -115,7 +115,6 @@ const sections: LegalSection[] = [
           type: 'ul',
           items: [
             'Adresse IP et informations techniques du navigateur (user-agent, langue)',
-            'Pages visitées et parcours de navigation (analytics agrégés)',
             'Contenu des formulaires de contact soumis',
           ],
         },
@@ -140,7 +139,7 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'Name (optional) and email (optional) collected via our CTAs (Google Review, Instagram follow, etc.)',
+            'Name (optional) and email (optional) given by the player to play or receive a coupon, and passed on to the shop concerned',
             'Device fingerprint, used exclusively for fraud prevention',
             'Game participation history (date, game, result, prize won)',
             'Coupons issued, redeemed, or expired',
@@ -151,7 +150,6 @@ const sections: LegalSection[] = [
           type: 'ul',
           items: [
             'IP address and technical browser information (user-agent, language)',
-            'Pages visited and navigation flow (aggregated analytics)',
             'Contents of contact forms submitted',
           ],
         },
@@ -248,10 +246,9 @@ const sections: LegalSection[] = [
           type: 'ul',
           items: [
             'Hébergement du site : Vercel (États-Unis, avec transferts encadrés par les Clauses Contractuelles Types).',
-            'Base de données : Neon (États-Unis, chiffrement au repos et en transit).',
-            'Infrastructure API : Cloudflare Workers (Union Européenne).',
-            'Envoi d\'emails transactionnels : Postmark ou Resend, selon la destination.',
-            'Paiement de l\'abonnement : Stripe ou équivalent, pour le traitement sécurisé des paiements.',
+            'Base de données : Neon (Francfort, Union européenne), avec chiffrement au repos et en transit.',
+            'Infrastructure de l\'API et du jeu : Cloudflare (réseau mondial).',
+            'Envoi des emails (coupons, messages de service) : Resend.',
           ],
         },
         {
@@ -273,10 +270,9 @@ const sections: LegalSection[] = [
           type: 'ul',
           items: [
             'Website hosting: Vercel (United States, with transfers framed by Standard Contractual Clauses).',
-            'Database: Neon (United States, encryption at rest and in transit).',
-            'API infrastructure: Cloudflare Workers (European Union).',
-            'Transactional email delivery: Postmark or Resend, depending on destination.',
-            'Subscription payment: Stripe or equivalent, for secure payment processing.',
+            'Database: Neon (Frankfurt, European Union), encrypted at rest and in transit.',
+            'API and game infrastructure: Cloudflare (worldwide network).',
+            'Email delivery (coupons, service messages): Resend.',
           ],
         },
         {
@@ -354,7 +350,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Notre site utilise des cookies strictement nécessaires au bon fonctionnement de la plateforme (session, préférence de langue), ainsi que des cookies d\'analyse d\'audience agrégée. Nous n\'utilisons pas de cookies publicitaires tiers.',
+            'Notre site utilise des cookies strictement nécessaires au bon fonctionnement de la plateforme (session, préférence de langue). Nous n\'utilisons pas de cookies publicitaires tiers.',
         },
         {
           type: 'p',
@@ -369,7 +365,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Our site uses cookies that are strictly necessary for the proper functioning of the platform (session, language preference), and aggregated audience analytics cookies. We do not use third-party advertising cookies.',
+            'Our site uses cookies that are strictly necessary for the proper functioning of the platform (session, language preference). We do not use third-party advertising cookies.',
         },
         {
           type: 'p',
@@ -392,11 +388,9 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'Chiffrement TLS 1.3 pour toutes les communications',
+            'Chiffrement HTTPS pour toutes les communications',
             'Chiffrement au repos de la base de données',
-            'Authentification par mot de passe fort et/ou SSO Google',
-            'Rotation régulière des clés de chiffrement et des secrets',
-            'Sauvegardes régulières et testées',
+            'Authentification par mot de passe ou compte Google',
             'Contrôle d\'accès basé sur le principe du moindre privilège',
           ],
         },
@@ -413,11 +407,9 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'TLS 1.3 encryption for all communications',
+            'HTTPS encryption for all communications',
             'Encryption at rest of the database',
-            'Authentication via strong password and/or Google SSO',
-            'Regular rotation of encryption keys and secrets',
-            'Regular, tested backups',
+            'Authentication by password or Google account',
             'Access control based on least-privilege principle',
           ],
         },
@@ -457,13 +449,13 @@ export const privacy: LegalDocument = {
     title: 'Politique de confidentialité',
     intro:
       'Chez Win & Win, la protection de vos données personnelles est une priorité. Cette politique vous explique quelles données nous collectons, pourquoi, et quels sont vos droits.',
-    lastUpdated: '22 juillet 2026',
+    lastUpdated: '31 décembre 2026',
   },
   en: {
     title: 'Privacy Policy',
     intro:
       'At Win & Win, protecting your personal data is a priority. This policy explains what data we collect, why, and what your rights are.',
-    lastUpdated: 'July 22, 2026',
+    lastUpdated: 'December 31, 2026',
   },
   sections,
 }

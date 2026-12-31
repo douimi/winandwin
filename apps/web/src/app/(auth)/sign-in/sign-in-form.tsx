@@ -79,7 +79,7 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
 
       <div className="mt-4 flex flex-col items-center text-[15px]">
         <a
-          href="/#contact"
+          href="/forgot-password"
           className="inline-flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           {t.forgot}

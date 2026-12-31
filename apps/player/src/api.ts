@@ -38,12 +38,13 @@ export async function spinGame(
   testMode = false,
   hardwareId?: string,
   gameId?: string | null,
+  email?: string,
 ) {
   const url = playUrl(slug, '/spin', { game: gameId, testmode: testMode ? 'unlimited' : null })
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fingerprintId, hardwareId, completedActions }),
+    body: JSON.stringify({ fingerprintId, hardwareId, completedActions, email }),
   })
   const json = await res.json()
   if (!json.success) throw new GameApiError(json.error?.code || 'UNKNOWN', json.error?.message || 'Failed to play')

@@ -45,7 +45,7 @@ const sections: LegalSection[] = [
             'Vos données restent vos données. Nous n\'y accédons que pour opérer le service ou pour respecter une obligation légale.',
             'Nous ne vendons, ne louons ni n\'échangeons vos données ou celles de vos joueurs avec des tiers.',
             'Nous appliquons le principe du moindre privilège : chaque collaborateur ou système n\'a accès qu\'aux données strictement nécessaires à sa mission.',
-            'Nous chiffrons vos données en transit (TLS 1.3) et au repos (AES-256 côté base de données).',
+            'Nous chiffrons vos données en transit (HTTPS) et au repos (AES-256 côté base de données).',
             'Nous conservons vos données uniquement le temps nécessaire aux finalités décrites dans notre Politique de confidentialité.',
           ],
         },
@@ -60,7 +60,7 @@ const sections: LegalSection[] = [
             'Your data remains your data. We only access it to operate the service or to comply with a legal obligation.',
             'We do not sell, rent, or exchange your data or your players\' data with third parties.',
             'We apply the least-privilege principle: each employee or system only has access to the data strictly necessary for their role.',
-            'We encrypt your data in transit (TLS 1.3) and at rest (AES-256 on the database side).',
+            'We encrypt your data in transit (HTTPS) and at rest (AES-256 on the database side).',
             'We retain your data only for the time necessary for the purposes described in our Privacy Policy.',
           ],
         },
@@ -78,29 +78,25 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'Toutes les communications entre le navigateur et nos serveurs utilisent HTTPS avec TLS 1.3.',
+            'Toutes les communications entre le navigateur et nos serveurs utilisent HTTPS.',
             'La base de données est chiffrée au repos avec AES-256.',
-            'Les mots de passe sont hashés avec Argon2 (algorithme récent, résistant aux attaques par matériel spécialisé).',
-            'Les jetons d\'authentification OAuth sont chiffrés au repos.',
+            'Les mots de passe ne sont jamais conservés en clair : ils sont hachés avec scrypt.',
           ],
         },
         { type: 'sub', text: 'Contrôle d\'accès' },
         {
           type: 'ul',
           items: [
-            'Authentification obligatoire pour tout accès à la plateforme (mot de passe fort et/ou SSO Google).',
-            'Sessions à expiration automatique, avec possibilité de révocation immédiate.',
-            'Accès administrateur limité à un cercle très restreint et journalisé.',
-            'Rotation régulière des clés et secrets, et audit des accès sensibles.',
+            'Authentification obligatoire pour tout accès à la plateforme (mot de passe d\'au moins 8 caractères ou compte Google).',
+            'Sessions à expiration automatique. Changer de mot de passe ferme les sessions ouvertes.',
+            'Accès administrateur réservé à l\'équipe Win & Win.',
           ],
         },
         { type: 'sub', text: 'Sauvegardes et continuité' },
         {
           type: 'ul',
           items: [
-            'Sauvegardes automatiques quotidiennes de la base de données.',
-            'Réplications multi-zone chez notre hébergeur pour garantir la continuité de service.',
-            'Procédure de restauration testée régulièrement.',
+            'Notre hébergeur de base de données conserve un historique récent qui permet de restaurer la base à un instant passé.',
           ],
         },
       ],
@@ -112,29 +108,25 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'All communications between the browser and our servers use HTTPS with TLS 1.3.',
+            'All communications between the browser and our servers use HTTPS.',
             'The database is encrypted at rest with AES-256.',
-            'Passwords are hashed with Argon2 (a modern algorithm resistant to hardware-accelerated attacks).',
-            'OAuth authentication tokens are encrypted at rest.',
+            'Passwords are never stored in clear text: they are hashed with scrypt.',
           ],
         },
         { type: 'sub', text: 'Access control' },
         {
           type: 'ul',
           items: [
-            'Mandatory authentication for any access to the platform (strong password and/or Google SSO).',
-            'Sessions with automatic expiry and immediate revocation capability.',
-            'Administrator access limited to a small, logged set of individuals.',
-            'Regular rotation of keys and secrets, and audit of sensitive access.',
+            'Mandatory authentication for any access to the platform (password of at least 8 characters or Google account).',
+            'Sessions with automatic expiry. Changing the password closes open sessions.',
+            'Administrator access reserved for the Win & Win team.',
           ],
         },
         { type: 'sub', text: 'Backups and continuity' },
         {
           type: 'ul',
           items: [
-            'Automatic daily backups of the database.',
-            'Multi-zone replication at our hosting provider to ensure service continuity.',
-            'Regularly tested restore procedure.',
+            'Our database provider keeps a recent history that lets us restore the database to an earlier point in time.',
           ],
         },
       ],
@@ -154,10 +146,10 @@ const sections: LegalSection[] = [
           type: 'ul',
           items: [
             'Vercel (États-Unis) — hébergement du site vitrine et du tableau de bord. Transferts encadrés par les Clauses Contractuelles Types.',
-            'Cloudflare Workers (Union Européenne) — hébergement de notre API et du jeu joueur. Certifié ISO 27001 / SOC 2.',
-            'Neon (États-Unis) — base de données Postgres managée. Chiffrement au repos, sauvegardes automatiques, conformité GDPR.',
-            'Prestataire d\'emails transactionnels (Postmark ou Resend) — envoi des notifications aux commerçants uniquement.',
-            'Prestataire de paiement (Stripe ou équivalent) — traitement sécurisé des paiements. Nous ne stockons ni les numéros de carte ni les CVV.',
+            'Cloudflare (réseau mondial) — hébergement de notre API et du jeu joueur.',
+            'Neon — base de données, située à Francfort (Union européenne). Chiffrement au repos.',
+            'Resend — envoi des emails : coupons aux joueurs, messages de service aux commerçants.',
+            'Aucun paiement n\'est effectué sur le site : nous ne recevons aucun numéro de carte.',
           ],
         },
         {
@@ -179,10 +171,10 @@ const sections: LegalSection[] = [
           type: 'ul',
           items: [
             'Vercel (United States) — hosting for the marketing site and dashboard. Transfers framed by Standard Contractual Clauses.',
-            'Cloudflare Workers (European Union) — hosting for our API and the player game. ISO 27001 / SOC 2 certified.',
-            'Neon (United States) — managed Postgres database. Encryption at rest, automatic backups, GDPR-compliant.',
-            'Transactional email provider (Postmark or Resend) — merchant notifications only.',
-            'Payment processor (Stripe or equivalent) — secure payment processing. We never store card numbers or CVV codes.',
+            'Cloudflare (worldwide network) — hosting for our API and the player game.',
+            'Neon — database, located in Frankfurt (European Union). Encryption at rest.',
+            'Resend — email delivery: coupons to players, service messages to merchants.',
+            'No payment is made on the site: we receive no card numbers.',
           ],
         },
         {
@@ -314,7 +306,7 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'Vous pouvez exporter vos données à tout moment depuis votre tableau de bord (joueurs, coupons, statistiques) au format CSV.',
+            'Avec les plans Pro et Enterprise, vous exportez vos joueurs et vos coupons au format CSV depuis votre tableau de bord.',
             'Vous pouvez demander la suppression complète de votre compte et des données associées en écrivant à privacy@winandwin.club. La suppression est effective sous 30 jours, sauf obligation légale de conservation.',
             'Vous pouvez également obtenir une copie de vos données dans un format structuré et interopérable sur simple demande.',
           ],
@@ -327,7 +319,7 @@ const sections: LegalSection[] = [
         {
           type: 'ul',
           items: [
-            'You can export your data at any time from your dashboard (players, coupons, statistics) in CSV format.',
+            'With the Pro and Enterprise plans, you can export your players and coupons in CSV format from your dashboard.',
             'You can request full deletion of your account and associated data by writing to privacy@winandwin.club. Deletion is effective within 30 days, unless a legal retention obligation applies.',
             'You can also obtain a copy of your data in a structured, interoperable format on request.',
           ],
@@ -343,13 +335,13 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Pour toute question relative à la confidentialité ou à la sécurité de vos données, contactez notre Délégué à la Protection des Données à privacy@winandwin.club.',
+            'Pour toute question relative à la confidentialité ou à la sécurité de vos données, écrivez à privacy@winandwin.club.',
         },
         {
           type: 'callout',
           tone: 'info',
           text:
-            'Vous souhaitez un accord spécifique de traitement des données (DPA / accord de sous-traitance formel) ? Écrivez-nous à legal@winandwin.club — nous mettrons à votre disposition un modèle prêt à signer.',
+            'Vous souhaitez un accord spécifique de traitement des données (DPA / accord de sous-traitance formel) ? Écrivez-nous à legal@winandwin.club.',
         },
       ],
     },
@@ -359,13 +351,13 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'For any question regarding the confidentiality or security of your data, contact our Data Protection Officer at privacy@winandwin.club.',
+            'For any question regarding the confidentiality or security of your data, write to privacy@winandwin.club.',
         },
         {
           type: 'callout',
           tone: 'info',
           text:
-            'Do you need a specific Data Processing Agreement (DPA / formal processor agreement)? Write to legal@winandwin.club — we can provide a ready-to-sign template.',
+            'Do you need a specific Data Processing Agreement (DPA / formal processor agreement)? Write to legal@winandwin.club.',
         },
       ],
     },
@@ -380,13 +372,13 @@ export const confidentiality: LegalDocument = {
     title: 'Notice de Confidentialité',
     intro:
       'Nos engagements concrets sur la protection de vos données et de celles de vos joueurs — mesures techniques, sous-traitants, et gestion des incidents.',
-    lastUpdated: '22 juillet 2026',
+    lastUpdated: '31 décembre 2026',
   },
   en: {
     title: 'Confidentiality Notice',
     intro:
       'Our concrete commitments on protecting your data and your players\' data — technical measures, sub-processors, and incident handling.',
-    lastUpdated: 'July 22, 2026',
+    lastUpdated: 'December 31, 2026',
   },
   sections,
 }

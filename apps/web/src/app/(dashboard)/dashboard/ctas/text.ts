@@ -27,6 +27,17 @@ const fr = {
     'Sans action, vos clients ne peuvent pas jouer. Commencez par une seule : vous pourrez en ajouter d’autres.',
   noneActive: 'Aucune action n’est active : vos clients ne peuvent pas jouer. Activez-en au moins une.',
 
+  onlyInvitations: 'Vos clients jouent sans rien faire avant. Ajoutez une action, comme Instagram, pour en demander une.',
+  afterGame: 'Proposé après la partie',
+  afterGameHelp:
+    'Tous les clients le voient, gagnants ou non. C’est facultatif et sans effet sur le jeu, comme Google et Tripadvisor l’exigent. Ces clics ne sont pas comptés dans vos statistiques.',
+  invitationDoes: 'Une fois la partie finie, le client peut ouvrir votre page pour donner son avis.',
+  missingInvitationHelp: 'Sans lien, rien n’est proposé au client.',
+  reviewRisk:
+    'Google et Tripadvisor interdisent de faire jouer ou gagner en échange d’un avis. Ils peuvent supprimer vos avis ou pénaliser votre fiche.',
+  askAfter: 'Le proposer après la partie',
+  movedAfter: (name: string) => `${name} : proposé après la partie`,
+
   sequence: 'Dans l’ordre vu par vos clients',
   sequenceHelp:
     'Un client fait chaque action une seule fois. Ensuite, il rejoue sans action, une fois le délai passé.',
@@ -71,7 +82,7 @@ const fr = {
   },
   unusualSite: 'Ce lien ne mène pas au site attendu. Testez-le avant de l’enregistrer.',
   reviewNote:
-    'Google et Tripadvisor interdisent d’offrir un avantage en échange d’un avis. Une action sans avis, comme Instagram, évite ce risque.',
+    'Google et Tripadvisor interdisent d’offrir un avantage en échange d’un avis. Il est donc proposé après la partie, sans effet sur les gains.',
 
   addTitle: 'Quelle action ajouter ?',
   addBack: 'Choisir une autre action',
@@ -116,8 +127,7 @@ const fr = {
     book_appointment: { does: 'Le client ouvre votre page de réservation.', brings: 'Des rendez-vous pris sur place.' },
     email_collect: {
       does: 'Le client saisit son adresse e-mail.',
-      brings: 'Une étape rapide, sans quitter le jeu.',
-      limit: 'L’adresse est conservée seulement si le client gagne et demande son coupon.',
+      brings: 'Des adresses à retrouver dans Joueurs, même quand le client perd.',
     },
     visit_stamp: { does: 'Rien à faire : le client joue directement.', brings: 'Un jeu sans condition, juste pour la visite.' },
     receipt_photo: {
@@ -146,6 +156,17 @@ const en: ActionsText = {
   noMerchant: 'No business linked to this account',
 
   emptyTitle: 'No action yet',
+  onlyInvitations: 'Customers play without doing anything first. Add an action, such as Instagram, to ask for one.',
+  afterGame: 'Proposed after the game',
+  afterGameHelp:
+    'Every customer sees it, winner or not. It is optional and has no effect on the game, as Google and Tripadvisor require. These clicks are not counted in your statistics.',
+  invitationDoes: 'Once the game is over, the customer can open your page to give their opinion.',
+  missingInvitationHelp: 'Without a link, nothing is proposed to the customer.',
+  reviewRisk:
+    'Google and Tripadvisor forbid letting people play or win in exchange for a review. They may delete your reviews or penalise your listing.',
+  askAfter: 'Propose it after the game',
+  movedAfter: (name) => `${name}: proposed after the game`,
+
   emptyBody: 'Without an action, customers cannot play. Start with just one: you can add others later.',
   noneActive: 'No action is active: your customers cannot play. Turn at least one on.',
 
@@ -192,7 +213,7 @@ const en: ActionsText = {
   },
   unusualSite: 'This link does not lead to the expected site. Test it before saving.',
   reviewNote:
-    'Google and Tripadvisor forbid giving a benefit in exchange for a review. An action without a review, such as Instagram, avoids that risk.',
+    'Google and Tripadvisor forbid giving a benefit in exchange for a review. So it is proposed after the game, with no effect on prizes.',
 
   addTitle: 'Which action do you want to add?',
   addBack: 'Choose another action',
@@ -234,8 +255,7 @@ const en: ActionsText = {
     book_appointment: { does: 'The customer opens your booking page.', brings: 'Appointments made on the spot.' },
     email_collect: {
       does: 'The customer types their email address.',
-      brings: 'A quick step, without leaving the game.',
-      limit: 'The address is kept only if the customer wins and claims the coupon.',
+      brings: 'Addresses you find in Players, even when the customer loses.',
     },
     visit_stamp: { does: 'Nothing to do: the customer plays right away.', brings: 'A game with no condition, just for visiting.' },
     receipt_photo: {

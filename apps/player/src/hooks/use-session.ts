@@ -89,9 +89,9 @@ export function useSession() {
       return setScreen('game')
     }
     if (IS_TEST_MODE) return setScreen('game')
-    if (state.hasWonInCooldown && !state.playerHasEmail) {
-      // Won, but left before giving an email: the prize is still waiting
-      setResult({ outcome: 'win', coupon: state.lastCoupon ?? undefined })
+    if (state.hasWonInCooldown && !state.lastCoupon) {
+      // Won, but left before asking for the coupon: the prize is still waiting
+      setResult({ outcome: 'win' })
       return setScreen('register')
     }
     if (!state.canPlay) return setScreen('already-played')
@@ -142,14 +142,14 @@ export function useSession() {
     return () => { cancelled = true }
   }, [])
 
-  async function spin(actions: string[]) {
+  async function spin(actions: string[], givenEmail = email) {
     if (spinning || !config || !ids.current.fingerprint) return
     setError(null)
     setSpinning(true)
     try {
       const { fingerprint, hardware } = ids.current
       setResult(await withTimeout(
-        spinGame(SLUG, fingerprint, actions, IS_TEST_MODE, hardware || undefined, config.game.id),
+        spinGame(SLUG, fingerprint, actions, IS_TEST_MODE, hardware || undefined, config.game.id, givenEmail || undefined),
       ))
     } catch (err) {
       const kind = classifyError(err)
@@ -178,7 +178,7 @@ export function useSession() {
     setCompletedActions([type])
     setActionOpen(false)
     // Let the sheet close first
-    setTimeout(() => spin([type]), 400)
+    setTimeout(() => spin([type], givenEmail), 400)
   }
 
   /** The animation is over */

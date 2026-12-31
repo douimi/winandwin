@@ -1,6 +1,6 @@
 # Win & Win
 
-> QR code games for cafés, restaurants, salons and shops in Morocco and France. Customers scan a QR code in the shop, do one action the owner chose (for example a Google review or an Instagram follow), play a game and can win a coupon to use in that shop.
+> QR code games for cafés, restaurants, salons and shops in Morocco and France. Customers scan a QR code in the shop, do one action the owner chose (for example an Instagram follow or leaving their email), play a game and can win a coupon to use in that shop.
 
 Win & Win is a web service based in Casablanca, Morocco. Shop owners create a game, set its prizes and odds, and print its QR code. Customers play in their phone's browser, with no app to install.
 
@@ -17,7 +17,7 @@ Win & Win is a web service based in Casablanca, Morocco. Shop owners create a ga
 ## Facts
 
 - Games: wheel of fortune, slot machine, mystery box.
-- Actions an owner can ask for include: Google review, TripAdvisor review, Instagram or TikTok follow, Facebook like, email, WhatsApp group. The customer confirms the action; the game does not read the review or check the follow.
+- Actions an owner can ask for include: Instagram or TikTok follow, Facebook like, email, WhatsApp group. The customer confirms the action; the game does not check the follow. Google and TripAdvisor reviews can be proposed after the game, to everyone, with no effect on prizes.
 - Game languages, chosen by the owner: French, English, Spanish, Arabic.
 - Coupons are sent by email. Staff scan the coupon's QR code and enter a PIN; each coupon works once.
 - Per prize, the owner sets odds, daily and total winner limits, validity, activation delay and up to three conditions.

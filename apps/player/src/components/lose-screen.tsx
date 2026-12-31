@@ -3,6 +3,7 @@ import type { AtmosphereTheme } from '../lib/atmospheres'
 import { fill, useT } from '../lib/i18n'
 import type { RequiredAction } from '../lib/actions'
 import type { GameConfig } from '../types'
+import { Invitations } from './invitations'
 import { NextGame } from './next-game'
 import { Page } from './page'
 import { PrizeList } from './prize-list'
@@ -35,6 +36,7 @@ export function LoseScreen({ config, theme, nextAction, canReplay, onReplay }: P
         <NextGame at={nextAt} />
       )}
       <PrizeList prizes={config.game.prizes} title={t.stillToWin} />
+      <Invitations config={config} />
     </Page>
   )
 }

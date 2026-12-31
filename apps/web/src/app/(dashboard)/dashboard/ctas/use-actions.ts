@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, createCta, deleteCta, fetchCtas, updateCta, type CtaItem } from '@/lib/api'
-import { endWeight, ranked, splitActions } from './sequence'
+import { endWeight, isInvitation, ranked, splitActions } from './sequence'
 
 /**
  * The merchant's actions. Every change shows at once, then is saved; if the
@@ -55,30 +55,35 @@ export function useActions(merchantId: string) {
     }
   }
 
-  const { active, inactive } = splitActions(list ?? [])
+  const { active, invitations, inactive } = splitActions(list ?? [])
+  const without = (items: CtaItem[], cta: CtaItem) => items.filter((item) => item.id !== cta.id)
+
+  /** Replaces one action; `next` takes the end of the sequence if it joins it. */
+  function replace(cta: CtaItem, next: CtaItem) {
+    const joins = next.enabled && !isInvitation(next)
+    return commit([
+      ...ranked(joins ? [...without(active, cta), next] : without(active, cta)),
+      ...without([...invitations, ...inactive], cta),
+      ...(joins ? [] : [next]),
+    ])
+  }
 
   return {
     loading: list === null && !failed,
     failed,
     busy,
     active,
+    invitations,
     inactive,
     load,
-    reorder: (next: CtaItem[]) => commit([...ranked(next), ...inactive]),
-    toggle: (cta: CtaItem) => {
-      const others = active.filter((item) => item.id !== cta.id)
-      const rest = inactive.filter((item) => item.id !== cta.id)
-      const toggled = { ...cta, enabled: !cta.enabled }
-      return commit(
-        cta.enabled ? [...ranked(others), toggled, ...rest] : [...ranked([...others, toggled]), ...rest],
-      )
-    },
+    reorder: (next: CtaItem[]) => commit([...ranked(next), ...invitations, ...inactive]),
+    toggle: (cta: CtaItem) => replace(cta, { ...cta, enabled: !cta.enabled }),
+    /** Stop asking for it before the game, propose it afterwards. */
+    askAfter: (cta: CtaItem) => replace(cta, { ...cta, config: { ...cta.config, moment: 'after' } }),
     saveConfig: (cta: CtaItem, config: Record<string, unknown>) =>
       commit((list ?? []).map((item) => (item.id === cta.id ? { ...item, config } : item))),
     remove: (cta: CtaItem) =>
-      commit([...ranked(active.filter((item) => item.id !== cta.id)), ...inactive.filter((item) => item.id !== cta.id)], () =>
-        deleteCta(cta.id),
-      ),
+      commit([...ranked(without(active, cta)), ...without([...invitations, ...inactive], cta)], () => deleteCta(cta.id)),
     /** Returns null on success, else why it was refused. */
     add: async (type: string, config: Record<string, string>): Promise<null | 'limit' | 'error'> => {
       try {

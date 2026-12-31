@@ -2,10 +2,23 @@ import { Hono } from 'hono'
 import { and, desc, eq, gte, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { merchants, games, gamePlays, players, coupons, ctas, users, platformSettings, prizes } from '@winandwin/db/schema'
 import { TIER_LIMITS } from '@winandwin/shared/constants'
+import { sendPasswordResetEmail } from '../lib/email'
 import { startOfMonth } from '../lib/tier-limits'
 import type { AppEnv } from '../types'
 
 export const adminRouter = new Hono<AppEnv>()
+
+// POST /emails/password-reset — Sent for the web app, which holds no email key
+adminRouter.post('/emails/password-reset', async (c) => {
+  const { to, url, language } = await c.req.json<{ to: string; url: string; language: string }>()
+  try {
+    await sendPasswordResetEmail({ to, url, language }, c.env.RESEND_API_KEY ?? '')
+    return c.json({ success: true, data: null })
+  } catch (err) {
+    console.error('[Email] Failed to send password reset email:', err)
+    return c.json({ success: false, error: { code: 'EMAIL_FAILED', message: 'Email not sent' } }, 502)
+  }
+})
 
 // Consistent with the merchant-facing players list: "identified" = has a
 // name OR an email. Everyone else is an anonymous device fingerprint that

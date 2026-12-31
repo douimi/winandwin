@@ -91,7 +91,9 @@ export const en = {
     onePlayEach: 'Each action gives you one game',
     preparing: 'Thank you! Your game is getting ready',
     ready: 'Here we go',
-    actionEmailHint: 'If you win, it will already be filled in for your coupon.',
+    actionEmailHint: 'It is passed on to {shop}, even if you do not win.',
+    inviteTitle: 'Your opinion of {shop}?',
+    inviteText: 'It is optional, and changes neither your prizes nor your chances.',
     submit: 'Confirm and play',
     shareText: 'Try your luck at {shop}',
 

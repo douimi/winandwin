@@ -27,7 +27,7 @@ function handleOf(value: string | undefined, site: RegExp): string {
 }
 
 /** The page the customer is sent to, when the shop has set one up. */
-export function actionUrl({ type, config = {} }: RequiredAction): string | undefined {
+export function actionUrl({ type, config = {} }: Pick<RequiredAction, 'type' | 'config'>): string | undefined {
   switch (type) {
     case 'google_review': return config.googlePlaceUrl
     case 'tripadvisor_review': return config.tripadvisorUrl

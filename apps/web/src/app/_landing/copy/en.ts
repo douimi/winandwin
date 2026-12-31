@@ -4,7 +4,7 @@ export const en: Copy = {
   meta: {
     title: 'Win & Win: QR code games for cafés, restaurants and salons',
     description:
-      'Your customers scan a QR code, leave a review or follow you, then play to win a coupon they use at your shop. Free for 14 days, then from 299 MAD a month.',
+      'Your customers scan a QR code, follow you or leave their email, then play to win a coupon they use at your shop. Free for 14 days, then from 299 MAD a month.',
     cityTitle: (city) => `QR code games for shops in ${city} | Win & Win`,
     cityHeading: (city) => `The QR code game for shops in ${city}`,
   },
@@ -27,7 +27,7 @@ export const en: Copy = {
 
   hero: {
     title: 'The QR code game for cafés, restaurants and salons',
-    lead: 'Customers scan, leave a review or follow you on Instagram, then play. If they win, they come back with their coupon.',
+    lead: 'Customers scan, follow you on Instagram or leave their email, then play. If they win, they come back with their coupon.',
     fact: 'Free for 14 days, no card needed. Then from 299 MAD a month.',
     tryLabel: 'Type the name of your shop',
     tryPlaceholder: 'E.g. Café Lina',
@@ -64,7 +64,7 @@ export const en: Copy = {
       },
       {
         title: 'They do what you ask',
-        text: 'Google review, Instagram or TikTok follow, email, WhatsApp group: you choose.',
+        text: 'Instagram or TikTok follow, email, WhatsApp group: you choose.',
       },
       { title: 'They play', text: 'You have set the prizes and the odds. The game does the rest.' },
       {
@@ -189,8 +189,8 @@ export const en: Copy = {
         a: 'You create your account, choose a game, add your prizes, then download the QR code to print (PNG or SVG). If you would like help, message us on WhatsApp.',
       },
       {
-        q: 'Does the game check the review or the follow?',
-        a: 'The game opens your Google or Instagram page, the customer does the action, then confirms it to play. The game does not read the review or check the follow.',
+        q: 'What about Google reviews?',
+        a: 'Google forbids giving a benefit in exchange for a review. So the game proposes your Google page once the play is over, to every customer, winner or not. It is optional and has no effect on prizes.',
       },
       {
         q: 'Can a customer play as often as they like?',

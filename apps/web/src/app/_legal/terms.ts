@@ -120,7 +120,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Win & Win met à disposition des Commerçants une plateforme SaaS permettant de créer, gérer et diffuser des jeux QR-code (roue de la fortune, machine à sous, boîte mystère, grattage) destinés à leurs clients finaux.',
+            'Win & Win met à disposition des Commerçants une plateforme SaaS permettant de créer, gérer et diffuser des jeux QR-code (roue de la fortune, machine à sous, boîte mystère) destinés à leurs clients finaux.',
         },
         {
           type: 'p',
@@ -135,7 +135,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Win & Win provides Merchants with a SaaS platform to create, manage, and distribute QR-code games (wheel of fortune, slot machine, mystery box, scratch card) intended for their end customers.',
+            'Win & Win provides Merchants with a SaaS platform to create, manage, and distribute QR-code games (wheel of fortune, slot machine, mystery box) intended for their end customers.',
         },
         {
           type: 'p',
@@ -158,7 +158,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Le paiement s\'effectue par carte bancaire ou virement, selon les modalités indiquées lors de la souscription. Une facture est émise à chaque échéance et disponible dans votre tableau de bord.',
+            'Le paiement s\'effectue selon les modalités convenues lors de la souscription. Aucun paiement n\'est effectué sur le site. Une facture vous est transmise à chaque échéance.',
         },
         {
           type: 'p',
@@ -178,7 +178,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Payment is made by credit card or bank transfer, according to the terms indicated at the time of subscription. An invoice is issued at each due date and available in your dashboard.',
+            'Payment is made according to the terms agreed at the time of subscription. No payment is made on the site. An invoice is sent to you at each due date.',
         },
         {
           type: 'p',
@@ -305,7 +305,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'Vous pouvez résilier votre Abonnement à tout moment depuis votre tableau de bord ou en nous contactant. La résiliation prend effet à la fin de la période de facturation en cours ; aucun remboursement au prorata n\'est dû.',
+            'Vous pouvez résilier votre Abonnement à tout moment en nous contactant. La résiliation prend effet à la fin de la période de facturation en cours ; aucun remboursement au prorata n\'est dû.',
         },
         {
           type: 'p',
@@ -320,7 +320,7 @@ const sections: LegalSection[] = [
         {
           type: 'p',
           text:
-            'You may terminate your Subscription at any time from your dashboard or by contacting us. Termination takes effect at the end of the current billing period; no pro-rata refund is due.',
+            'You may terminate your Subscription at any time by contacting us. Termination takes effect at the end of the current billing period; no pro-rata refund is due.',
         },
         {
           type: 'p',
@@ -409,13 +409,13 @@ export const terms: LegalDocument = {
     title: 'Conditions Générales',
     intro:
       'Les règles qui encadrent l\'utilisation de la plateforme Win & Win — vos droits, nos engagements, et les modalités du service.',
-    lastUpdated: '22 juillet 2026',
+    lastUpdated: '31 décembre 2026',
   },
   en: {
     title: 'Terms & Conditions',
     intro:
       'The rules that govern the use of the Win & Win platform — your rights, our commitments, and the terms of service.',
-    lastUpdated: 'July 22, 2026',
+    lastUpdated: 'December 31, 2026',
   },
   sections,
 }

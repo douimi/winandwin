@@ -6,9 +6,11 @@ import { useState, type DragEvent } from 'react'
 import { Pill } from '@/components/app-ui'
 import type { CtaItem } from '@/lib/api'
 import type { Lang } from '@/lib/i18n/app-text'
+import { Notice } from '../settings/ui/notice'
 import { Switch } from '../settings/ui/switch'
 import { actionName, findAction, savedLink } from './catalog'
 import { LinkForm } from './link-form'
+import { isInvitation } from './sequence'
 import type { ActionsText } from './text'
 
 interface Props {
@@ -19,6 +21,8 @@ interface Props {
   onToggle: () => void
   onRemove: () => void
   onSaveLink: (value: string) => Promise<boolean>
+  /** Only for reviews still asked before the game */
+  onAskAfter?: () => void
   /** Only for active actions: where this one stands and how to move it */
   order?: {
     index: number
@@ -30,13 +34,14 @@ interface Props {
   }
 }
 
-export function ActionRow({ cta, text, lang, busy, onToggle, onRemove, onSaveLink, order }: Props) {
+export function ActionRow({ cta, text, lang, busy, onToggle, onRemove, onSaveLink, onAskAfter, order }: Props) {
   const action = findAction(cta.type)
   const { Icon, link } = action
   const name = actionName(cta.type, lang)
   const copy = text.actions[cta.type]
   const saved = savedLink(cta.type, cta.config)
   const missing = link !== undefined && saved === null
+  const invitation = isInvitation(cta)
   const [editing, setEditing] = useState(false)
 
   return (
@@ -78,7 +83,7 @@ export function ActionRow({ cta, text, lang, busy, onToggle, onRemove, onSaveLin
             <h3 className="text-[17px] leading-6">{name}</h3>
             {missing && <Pill tone="warning">{text.missingLink}</Pill>}
           </div>
-          <p className="text-sm text-muted-foreground">{copy?.does}</p>
+          <p className="text-sm text-muted-foreground">{invitation ? text.invitationDoes : copy?.does}</p>
         </div>
           <div className="order-last flex w-full items-center justify-end sm:order-none sm:w-auto sm:pt-1">
             {order && order.count > 1 && (
@@ -108,9 +113,17 @@ export function ActionRow({ cta, text, lang, busy, onToggle, onRemove, onSaveLin
 
       <div className={cn('space-y-2', order ? 'sm:pl-20' : 'sm:pl-14')}>
         {copy?.limit && <p className="text-[13px] text-muted-foreground">{copy.limit}</p>}
+        {onAskAfter && (
+          <Notice tone="warning" className="mt-3">
+            <p>{text.reviewRisk}</p>
+            <Button type="button" variant="ink" size="sm" className="mt-3 h-11 sm:h-9" disabled={busy} onClick={onAskAfter}>
+              {text.askAfter}
+            </Button>
+          </Notice>
+        )}
         {link && (missing || editing) ? (
           <div className="mt-3 rounded-lg bg-secondary/60 p-4">
-            {missing && !editing && <p className="mb-3 text-sm">{text.missingLinkHelp}</p>}
+            {missing && !editing && <p className="mb-3 text-sm">{invitation ? text.missingInvitationHelp : text.missingLinkHelp}</p>}
             <LinkForm
               action={{ ...action, link }}
               initial={String(cta.config[link.configKey] ?? '')}

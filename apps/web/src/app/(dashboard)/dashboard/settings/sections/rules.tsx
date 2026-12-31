@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { fetchCtas } from '@/lib/api'
 import type { Lang } from '@/lib/i18n/app-text'
 import { actionName } from '../../ctas/catalog'
+import { splitActions } from '../../ctas/sequence'
 import { NUMBER_LIMITS, readNumber, type SectionProps } from '../model'
 import { TextField } from '../ui/field'
 import { Notice } from '../ui/notice'
@@ -22,14 +23,15 @@ interface Props extends SectionProps {
 export function RulesSection({ draft, errors, set, text, merchantId, lang, replayAllowed }: Props) {
   const t = text.rules
   const [actions, setActions] = useState<string[] | null>(null)
+  const [canPlay, setCanPlay] = useState(true)
 
   useEffect(() => {
     let cancelled = false
     fetchCtas(merchantId)
       .then((list) => {
         if (cancelled) return
-        const active = list.filter((cta) => cta.enabled).sort((a, b) => a.weight - b.weight)
-        setActions(active.map((cta) => cta.type))
+        setActions(splitActions(list).active.map((cta) => cta.type))
+        setCanPlay(list.some((cta) => cta.enabled))
       })
       .catch(() => {
         // The summary simply leaves out the sentence about actions
@@ -98,7 +100,7 @@ export function RulesSection({ draft, errors, set, text, merchantId, lang, repla
             {number('winPeriodDays', t.period, t.periodUnit)}
           </div>
         </Card>
-        <RulesInWords draft={draft} text={text} lang={lang} actions={actions} />
+        <RulesInWords draft={draft} text={text} lang={lang} actions={actions} canPlay={canPlay} />
       </div>
     </section>
   )
@@ -113,7 +115,8 @@ function RulesInWords({
   text,
   lang,
   actions,
-}: Pick<Props, 'draft' | 'text' | 'lang'> & { actions: string[] | null }) {
+  canPlay,
+}: Pick<Props, 'draft' | 'text' | 'lang'> & { actions: string[] | null; canPlay: boolean }) {
   const t = text.rules
   const hours = readNumber(draft, 'cooldownHours')
   const wins = readNumber(draft, 'maxWinsPerPeriod')
@@ -135,7 +138,7 @@ function RulesInWords({
         <p>{t.winLimit(wins, days)}</p>
         {actions !== null && actions.length > 0 && <p>{t.total}</p>}
       </div>
-      {actions?.length === 0 && (
+      {!canPlay && (
         <Notice tone="danger" className="mt-4">
           {t.noAction}
         </Notice>

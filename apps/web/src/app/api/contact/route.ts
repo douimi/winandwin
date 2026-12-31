@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: 'Win & Win <notifications@winandwin.fr>',
+          from: 'Win & Win <noreply@winandwin.club>',
           to: ['douimiotmane@gmail.com'],
           subject: `Upgrade Request: ${body.currentPlan} -> ${body.desiredPlan}`,
           html: `
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: 'Win & Win <notifications@winandwin.fr>',
+        from: 'Win & Win <noreply@winandwin.club>',
         to: ['douimiotmane@gmail.com'],
         subject: `New Contact Request: ${businessName}`,
         html: `

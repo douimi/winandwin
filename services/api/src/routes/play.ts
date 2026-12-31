@@ -36,6 +36,25 @@ function isActionList(value: unknown): value is string[] {
   )
 }
 
+/** The email given in the "leave your email" action; anything unusable is ignored. */
+function givenEmail(value: unknown): string | null {
+  const email = typeof value === 'string' ? value.trim() : ''
+  return email.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null
+}
+
+/**
+ * Actions with config.moment = 'after' are invitations shown once the game is
+ * over (Google and Tripadvisor forbid rewarding reviews): they never stand
+ * between the customer and the game.
+ */
+const isInvitation = (cta: { config: unknown }) =>
+  (cta.config as { moment?: string } | null)?.moment === 'after'
+
+/** Nothing left to ask this player. With no action at all, a shop is not set up yet. */
+function nothingLeftToDo(enabled: { type: string; config: unknown }[], done: string[]): boolean {
+  return enabled.length > 0 && enabled.every((cta) => isInvitation(cta) || done.includes(cta.type))
+}
+
 /** Plays of the current month, compared to the plan's monthly limit. */
 function monthlyPlays(db: Database, merchantId: SQL) {
   return db
@@ -61,7 +80,7 @@ function playerByFingerprint(db: Database, merchantId: SQL, fingerprintId: strin
 
 function enabledCtaTypes(db: Database, merchantId: SQL) {
   return db
-    .select({ type: ctas.type })
+    .select({ type: ctas.type, config: ctas.config })
     .from(ctas)
     .where(and(eq(ctas.merchantId, merchantId), eq(ctas.enabled, true)))
 }
@@ -176,12 +195,15 @@ playRouter.get('/:slug', async (c) => {
             emoji: p.emoji,
           })),
         },
-        requiredActions: enabledCtas.map((cta) => ({
+        requiredActions: enabledCtas.filter((cta) => !isInvitation(cta)).map((cta) => ({
           type: cta.type,
           label: cta.type.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
           weight: cta.weight,
           config: cta.config,
         })),
+        invitations: enabledCtas
+          .filter(isInvitation)
+          .map((cta) => ({ type: cta.type, config: cta.config })),
         cooldownHours: merchantData.cooldownHours || 24,
         ctaMode: merchantData.ctaMode || 'one_and_done',
         atmosphere: merchantData.atmosphere || 'joyful',
@@ -255,7 +277,6 @@ playRouter.get('/:slug/state', async (c) => {
       )
     }
 
-    const totalCtaTypes = enabledCtas.map((ct) => ct.type)
 
     if (playerResult.length === 0) {
       const maxPlaysPerDay = activeGame.frequencyLimit?.maxPlaysPerDay ?? 1
@@ -371,7 +392,7 @@ playRouter.get('/:slug/state', async (c) => {
     }
 
     // Check if all CTAs have been completed ever (must be after completedActionsEver is populated)
-    const allCtasCompleted = totalCtaTypes.length > 0 && totalCtaTypes.every((t) => completedActionsEver.includes(t))
+    const allCtasCompleted = nothingLeftToDo(enabledCtas, completedActionsEver)
 
     // canPlay depends on ctaMode
     const ctaMode = merchantData.ctaMode || 'one_and_done'
@@ -457,7 +478,12 @@ playRouter.post('/:slug/spin', async (c) => {
 
     // A malformed body is only reported after the merchant, limit and game checks
     const body = await c.req
-      .json<{ fingerprintId: string; hardwareId?: string; completedActions: string[] }>()
+      .json<{
+        fingerprintId: string
+        hardwareId?: string
+        completedActions: string[]
+        email?: string
+      }>()
       .catch(() => null)
 
     // Step a: Read everything that only depends on the request
@@ -543,10 +569,12 @@ playRouter.post('/:slug/spin', async (c) => {
         },
         400,
       )
-    // Only a returning player who has done them all may play without one; that
-    // is checked below, once their history is known.
+    // Only a player with nothing left to do may play without one. For a
+    // returning player it depends on their history, checked below.
     const playsWithoutAction =
-      Array.isArray(body.completedActions) && body.completedActions.length === 0 && !!player[0]
+      Array.isArray(body.completedActions) &&
+      body.completedActions.length === 0 &&
+      (!!player[0] || nothingLeftToDo(enabledCtas, []))
     if (!playsWithoutAction && !isActionList(body.completedActions)) return actionsRequired()
 
     if (!body.fingerprintId) {
@@ -573,16 +601,23 @@ playRouter.post('/:slug/spin', async (c) => {
     // Create the player on their first play, otherwise refresh lastSeenAt (and
     // hardwareId if provided)
     const playerId = player[0]?.id ?? crypto.randomUUID()
+    // Kept even if they lose; never replaces the address of a known player
+    const email = player[0]?.email ? null : givenEmail(body.email)
     const savePlayer = player[0]
       ? db
           .update(players)
-          .set({ lastSeenAt: new Date(), ...(body.hardwareId && { hardwareId: body.hardwareId }) })
+          .set({
+            lastSeenAt: new Date(),
+            ...(body.hardwareId && { hardwareId: body.hardwareId }),
+            ...(email && { email }),
+          })
           .where(eq(players.id, playerId))
       : db.insert(players).values({
           id: playerId,
           merchantId: merchantData.id,
           fingerprintId: body.fingerprintId,
           hardwareId: body.hardwareId,
+          email,
         })
 
     const winPeriodStart = new Date(
@@ -635,7 +670,6 @@ playRouter.post('/:slug/spin', async (c) => {
     // Check if player has already WON in the cooldown period
     const hasWonInCooldown = recentPlays.some((p) => p.result === 'win')
 
-    const totalCtaTypes = enabledCtas.map((ct) => ct.type)
 
     const completedActionsEver: string[] = []
     for (const play of allPlaysForActions) {
@@ -649,7 +683,7 @@ playRouter.post('/:slug/spin', async (c) => {
       }
     }
 
-    const allCtasCompleted = totalCtaTypes.length > 0 && totalCtaTypes.every((t) => completedActionsEver.includes(t))
+    const allCtasCompleted = nothingLeftToDo(enabledCtas, completedActionsEver)
 
     if (playsWithoutAction && !allCtasCompleted) return actionsRequired()
 
@@ -866,7 +900,12 @@ playRouter.post('/:slug/register', async (c) => {
 
     const [merchantResult, playerResult] = await db.batch([
       db
-        .select({ id: merchants.id, name: merchants.name })
+        .select({
+          id: merchants.id,
+          name: merchants.name,
+          language: merchants.language,
+          timezone: merchants.timezone,
+        })
         .from(merchants)
         .where(eq(merchants.slug, slug))
         .limit(1),
@@ -970,10 +1009,11 @@ playRouter.post('/:slug/register', async (c) => {
             playerName: body.name,
             merchantName: merchantData.name,
             prizeName: couponRow.prizeName,
-            prizeEmoji: undefined,
             couponCode: couponRow.code,
-            validFrom: couponRow.validFrom.toISOString(),
-            validUntil: couponRow.validUntil.toISOString(),
+            language: merchantData.language,
+            timezone: merchantData.timezone,
+            validFrom: couponRow.validFrom,
+            validUntil: couponRow.validUntil,
             redemptionConditions: (couponRow.redemptionConditions as string[] | null) ?? [],
           },
           apiKey,

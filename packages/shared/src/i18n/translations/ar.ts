@@ -90,7 +90,9 @@ export const ar: Translations = {
     onePlayEach: 'كل خطوة تمنحك لعبة واحدة',
     preparing: 'شكراً! نجهّز لعبتك',
     ready: 'هيا بنا',
-    actionEmailHint: 'إذا فزت، سيكون مكتوباً مسبقاً لاستلام القسيمة.',
+    actionEmailHint: 'سيصل إلى {shop} حتى إن لم تفز.',
+    inviteTitle: 'ما رأيك في {shop}؟',
+    inviteText: 'هذا اختياري ولا يؤثر على جوائزك ولا على فرصك.',
     submit: 'تأكيد واللعب',
     shareText: 'جرّب حظك عند {shop}',
 

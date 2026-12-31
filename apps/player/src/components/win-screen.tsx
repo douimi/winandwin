@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Delivery } from '../hooks/use-session'
 import type { AtmosphereTheme } from '../lib/atmospheres'
 import { fill, useT } from '../lib/i18n'
-import type { SpinResult } from '../types'
+import type { GameConfig, SpinResult } from '../types'
 import { Confetti } from './confetti'
 import { EmailField, isValidEmail } from './email-field'
+import { Invitations } from './invitations'
 import { Page } from './page'
 import { Ticket } from './ticket'
 
 interface Props {
-  shopName: string
+  config: GameConfig
   theme: AtmosphereTheme
   result: SpinResult | null
   /** The coupon has been asked for */
@@ -22,8 +23,9 @@ interface Props {
 }
 
 /** The printer pushes the prize ticket out; the form below gets the code printed on its stub. */
-export function WinScreen({ shopName, theme, result, registered, delivery, email, justWon, onRegister }: Props) {
+export function WinScreen({ config, theme, result, registered, delivery, email, justWon, onRegister }: Props) {
   const t = useT().player
+  const shopName = config.merchantName
   const coupon = registered ? result?.coupon : undefined
   const title = useRef<HTMLHeadingElement>(null)
 
@@ -54,6 +56,7 @@ export function WinScreen({ shopName, theme, result, registered, delivery, email
         delivery={delivery}
         onRegister={onRegister}
       />
+      {coupon && <Invitations config={config} />}
     </Page>
   )
 }

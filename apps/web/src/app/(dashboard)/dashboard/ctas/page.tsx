@@ -17,7 +17,7 @@ import { ActionRow } from './action-row'
 import { AddAction } from './add-action'
 import { ACTIONS, actionName, findAction } from './catalog'
 import { CustomerPreview } from './customer-preview'
-import { hasTies } from './sequence'
+import { hasTies, isInvitation } from './sequence'
 import { SortableList } from './sortable-list'
 import { ACTIONS_TEXT } from './text'
 import { useActions } from './use-actions'
@@ -29,14 +29,14 @@ export default function ActionsPage() {
   const text = ACTIONS_TEXT[lang]
   const merchantId = useMerchantId()
   const actions = useActions(merchantId)
-  const { active, inactive, busy } = actions
+  const { active, invitations, inactive, busy } = actions
   const merchant = useMerchantDraft(merchantId)
   const game = useMainGame(merchantId)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [addError, setAddError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ message: string; ok: boolean } | null>(null)
 
-  const total = active.length + inactive.length
+  const total = active.length + invitations.length + inactive.length
   const maxActions = useActionLimit()
   const canAdd = total < maxActions && total < ACTIONS.length
 
@@ -65,7 +65,7 @@ export default function ActionsPage() {
     setDialog({ kind: 'add' })
   }
 
-  const isLast = (cta: CtaItem) => cta.enabled && active.length === 1
+  const isLast = (cta: CtaItem) => cta.enabled && active.length + invitations.length === 1
   const toggle = (cta: CtaItem) => {
     const name = actionName(cta.type, lang)
     report(actions.toggle(cta), cta.enabled ? text.turnedOff(name) : text.turnedOn(name))
@@ -83,6 +83,10 @@ export default function ActionsPage() {
         const key = findAction(cta.type).link?.configKey ?? ''
         return report(actions.saveConfig(cta, { ...cta.config, [key]: value }), text.linkSaved)
       },
+      onAskAfter:
+        cta.enabled && findAction(cta.type).group === 'reviews' && !isInvitation(cta)
+          ? () => report(actions.askAfter(cta), text.movedAfter(actionName(cta.type, lang)))
+          : undefined,
     }
   }
 
@@ -134,9 +138,9 @@ export default function ActionsPage() {
       ) : (
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
           <div className="min-w-0 space-y-8">
-            {active.length === 0 ? (
-              <Notice tone="danger">{text.noneActive}</Notice>
-            ) : (
+            {active.length === 0 && invitations.length === 0 && <Notice tone="danger">{text.noneActive}</Notice>}
+            {active.length === 0 && invitations.length > 0 && <Notice>{text.onlyInvitations}</Notice>}
+            {active.length > 0 && (
               <section>
                 <h2 className="text-xl">{text.sequence}</h2>
                 <p className="mb-4 mt-1 text-sm text-muted-foreground">
@@ -167,6 +171,19 @@ export default function ActionsPage() {
                 >
                   {(cta, order) => <ActionRow {...rowProps(cta)} order={order} />}
                 </SortableList>
+              </section>
+            )}
+            {invitations.length > 0 && (
+              <section>
+                <h2 className="text-xl">{text.afterGame}</h2>
+                <p className="mb-4 mt-1 text-sm text-muted-foreground">{text.afterGameHelp}</p>
+                <ul className="space-y-3">
+                  {invitations.map((cta) => (
+                    <li key={cta.id}>
+                      <ActionRow {...rowProps(cta)} />
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
             {inactive.length > 0 && (
@@ -209,7 +226,7 @@ export default function ActionsPage() {
 
       {dialog?.kind === 'add' && (
         <AddAction
-          taken={new Set([...active, ...inactive].map((cta) => cta.type))}
+          taken={new Set([...active, ...invitations, ...inactive].map((cta) => cta.type))}
           text={text}
           lang={lang}
           error={addError}

@@ -104,9 +104,9 @@ function PickedAction({
   const copy = text.actions[action.type]
   return (
     <div className="space-y-4">
-      <p className="text-[15px]">{copy?.does}</p>
+      <p className="text-[15px]">{action.group === 'reviews' ? text.invitationDoes : copy?.does}</p>
       {copy?.limit && <Notice>{copy.limit}</Notice>}
-      {action.group === 'reviews' && <Notice tone="warning">{text.reviewNote}</Notice>}
+      {action.group === 'reviews' && <Notice>{text.reviewNote}</Notice>}
       {link ? (
         <LinkForm
           action={{ ...action, link }}
@@ -115,7 +115,7 @@ function PickedAction({
           submitLabel={text.addConfirm}
           busyLabel={text.adding}
           autoFocus
-          onSubmit={(value) => onConfirm(action, { [link.configKey]: value })}
+          onSubmit={(value) => onConfirm(action, { [link.configKey]: value, ...(action.group === 'reviews' && { moment: 'after' }) })}
         />
       ) : (
         <Button type="button" variant="ink" className="h-11 sm:h-10" disabled={busy} onClick={() => onConfirm(action, {})}>

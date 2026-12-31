@@ -82,8 +82,8 @@ export const CITIES: CityMeta[] = [
     country: 'france',
     name: { fr: 'Lyon', en: 'Lyon' },
     pitch: {
-      fr: 'Avis Google, abonnement Instagram ou email : vous choisissez l’action demandée avant la partie.',
-      en: 'Google review, Instagram follow or email: you choose what customers do before they play.',
+      fr: 'Abonnement Instagram, email ou groupe WhatsApp : vous choisissez l’action demandée avant la partie.',
+      en: 'Instagram follow, email or WhatsApp group: you choose what customers do before they play.',
     },
   },
   {

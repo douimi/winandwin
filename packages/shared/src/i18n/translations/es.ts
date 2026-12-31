@@ -90,7 +90,9 @@ export const es: Translations = {
     onePlayEach: 'Cada acción te da una partida',
     preparing: '¡Gracias! Tu partida se prepara',
     ready: 'Allá vamos',
-    actionEmailHint: 'Si ganas, ya estará escrito para recibir el cupón.',
+    actionEmailHint: 'Se comunicará a {shop}, aunque no ganes.',
+    inviteTitle: '¿Tu opinión sobre {shop}?',
+    inviteText: 'Es opcional y no cambia tus premios ni tus posibilidades.',
     submit: 'Confirmar y jugar',
     shareText: 'Prueba tu suerte en {shop}',
 
