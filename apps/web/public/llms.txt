@@ -28,8 +28,8 @@ Win & Win is a web service based in Casablanca, Morocco. Shop owners create a ga
 ## Pricing
 
 - Free trial of 14 days on every plan, no card required, no minimum term.
-- Starter: 299 MAD a month. 500 plays a month, 1 active game, 3 prizes per game, 3 types of action.
-- Pro: 599 MAD a month. 2,000 plays a month, 3 active games, 10 prizes per game, every type of action, CSV export, own colours.
+- Starter: 299 MAD a month. 2,000 plays a month, 1 active game, 10 prizes per game, every type of action.
+- Pro: 599 MAD a month. 20,000 plays a month, 3 active games, unlimited prizes per game, every type of action, CSV export, own colours.
 - Enterprise: custom price. Unlimited plays and games.
 - Yearly billing: 20% less.
 - When the monthly play limit is reached, the game stops until the next month or a change of plan.

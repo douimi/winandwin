@@ -28,10 +28,8 @@ const fr = {
   noneActive: 'Aucune action n’est active : vos clients ne peuvent pas jouer. Activez-en au moins une.',
 
   sequence: 'Dans l’ordre vu par vos clients',
-  sequenceHelp: (n: number) =>
-    n === 1
-      ? 'Chaque action compte une seule fois : un même client peut donc jouer une fois.'
-      : `Chaque action compte une seule fois : un même client peut donc jouer jusqu’à ${n} fois.`,
+  sequenceHelp:
+    'Un client fait chaque action une seule fois. Ensuite, il rejoue sans action, une fois le délai passé.',
   rulesLink: 'Régler le délai entre deux parties',
   inactive: 'Désactivées',
   orderUnset: 'L’ordre n’est pas encore fixé : vos clients peuvent voir ces actions dans un autre ordre.',
@@ -152,10 +150,7 @@ const en: ActionsText = {
   noneActive: 'No action is active: your customers cannot play. Turn at least one on.',
 
   sequence: 'In the order customers see them',
-  sequenceHelp: (n) =>
-    n === 1
-      ? 'Each action counts only once, so the same customer can play once.'
-      : `Each action counts only once, so the same customer can play up to ${n} times.`,
+  sequenceHelp: 'A customer does each action only once. After that, they play without one, once the wait is over.',
   rulesLink: 'Set the wait between two plays',
   inactive: 'Turned off',
   orderUnset: 'The order is not set yet: customers may see these actions in a different order.',

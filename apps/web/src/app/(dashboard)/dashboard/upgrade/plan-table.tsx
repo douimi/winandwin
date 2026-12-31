@@ -129,7 +129,7 @@ function PlanHead({ tier, current, text, onRequest }: Omit<Props, 'lang'> & { ti
       <p className="font-display text-xl font-bold">{text.names[tier]}</p>
       <p className="mt-1 flex items-baseline gap-1.5">
         <span className="font-display text-3xl font-bold tracking-tight">
-          {price === null ? text.custom : `${price} €`}
+          {price === null ? text.custom : `${price} MAD`}
         </span>
         {price !== null && price > 0 && <span className="text-sm text-muted-foreground">{text.perMonth}</span>}
       </p>

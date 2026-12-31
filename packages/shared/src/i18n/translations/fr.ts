@@ -124,7 +124,6 @@ export const fr: Translations = {
     stillToWin: 'Toujours à gagner',
     playAgain: 'Rejouer',
     playAgainHint: 'Encore une partie avec : {action}',
-    allDone: 'Vous avez fait toutes les actions proposées ici. Merci !',
     alreadyPlayed: 'Vous avez déjà joué',
     yourCoupon: 'Votre coupon',
     maxWinsReached: 'Vous avez déjà beaucoup gagné',

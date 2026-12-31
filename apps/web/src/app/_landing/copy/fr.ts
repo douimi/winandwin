@@ -143,10 +143,10 @@ export const fr = {
         audience: 'Pour un premier jeu',
         monthly: 299,
         features: [
-          '500 parties par mois',
+          '2 000 parties par mois',
           '1 jeu actif',
-          '3 cadeaux par jeu',
-          '3 types d’actions',
+          '10 cadeaux par jeu',
+          'Tous les types d’actions',
           'Coupons par email',
           'Statistiques de base',
         ],
@@ -157,9 +157,9 @@ export const fr = {
         audience: 'Pour plusieurs jeux et plus de clients',
         monthly: 599,
         features: [
-          '2 000 parties par mois',
+          '20 000 parties par mois',
           '3 jeux actifs',
-          '10 cadeaux par jeu',
+          'Cadeaux illimités par jeu',
           'Tous les types d’actions',
           'Vos couleurs et export CSV',
           'Statistiques complètes',
@@ -201,7 +201,7 @@ export const fr = {
       },
       {
         q: 'Un client peut-il rejouer autant qu’il veut ?',
-        a: 'Non. Chaque téléphone est reconnu par une empreinte technique, et un gagnant doit attendre avant de regagner : 24 heures par défaut, à régler selon vos besoins. Avec un autre téléphone, une même personne peut rejouer.',
+        a: 'Non. Chaque téléphone est reconnu par une empreinte technique, et un gagnant doit attendre avant de regagner : 24 heures par défaut, à régler selon vos besoins. Une fois toutes vos actions faites, il peut revenir jouer sans action après ce délai. Avec un autre téléphone, une même personne peut rejouer.',
       },
       {
         q: 'Puis-je limiter le nombre de gagnants ?',

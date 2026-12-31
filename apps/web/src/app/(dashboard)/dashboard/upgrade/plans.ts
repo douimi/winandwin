@@ -5,8 +5,8 @@ export type Tier = (typeof TIERS)[number]
 
 export const isTier = (value: string): value is Tier => (TIERS as readonly string[]).includes(value)
 
-/** Euros a month; null is quoted on request. */
-export const PRICES: Record<Tier, number | null> = { free: 0, starter: 29, pro: 79, enterprise: null }
+/** MAD a month, as on the landing page; null is quoted on request. */
+export const PRICES: Record<Tier, number | null> = { free: 0, starter: 299, pro: 599, enterprise: null }
 
 /** true: included, false: not included, otherwise the amount or level. */
 export type Cell = boolean | string
@@ -22,7 +22,7 @@ const row = (label: string, free: Cell, starter: Cell, pro: Cell, enterprise: Ce
 })
 
 /**
- * What each plan gives. Limits follow TIER_LIMITS (packages/shared), locks
+ * What each plan gives. Limits follow those saved in the admin settings, locks
  * follow lib/tier-features.ts, the rest is the commercial offer.
  */
 export const PLAN_ROWS: Record<Lang, { title: string; rows: Row[] }[]> = {
@@ -30,7 +30,7 @@ export const PLAN_ROWS: Record<Lang, { title: string; rows: Row[] }[]> = {
     {
       title: 'Vos jeux',
       rows: [
-        row('Parties par mois', '200', '2 000', '20 000', 'Illimité'),
+        row('Parties par mois', '20', '2 000', '20 000', 'Illimité'),
         row('Jeux actifs en même temps', '1', '1', '3', 'Illimité'),
         row('Types de jeux', 'Roue, boîte mystère', 'Tous', 'Tous', 'Tous'),
         row('Lots par jeu', '3', '10', 'Illimité', 'Illimité'),
@@ -51,13 +51,11 @@ export const PLAN_ROWS: Record<Lang, { title: string; rows: Row[] }[]> = {
         row('Statistiques', 'Essentielles', 'Détaillées', 'Avancées', 'Avancées'),
         row('Choix de la période et parcours client', false, false, true, true),
         row('Export des joueurs et des coupons', false, false, true, true),
-        row('Tests A/B', false, false, true, true),
       ],
     },
     {
       title: 'Service',
       rows: [
-        row('Accès à l’API', false, 'Lecture seule', 'Complet', 'Complet'),
         row('Support dédié', false, false, false, true),
         row('Intégrations sur mesure', false, false, false, true),
       ],
@@ -67,7 +65,7 @@ export const PLAN_ROWS: Record<Lang, { title: string; rows: Row[] }[]> = {
     {
       title: 'Your games',
       rows: [
-        row('Plays per month', '200', '2,000', '20,000', 'Unlimited'),
+        row('Plays per month', '20', '2,000', '20,000', 'Unlimited'),
         row('Games active at once', '1', '1', '3', 'Unlimited'),
         row('Game types', 'Wheel, mystery box', 'All', 'All', 'All'),
         row('Prizes per game', '3', '10', 'Unlimited', 'Unlimited'),
@@ -88,13 +86,11 @@ export const PLAN_ROWS: Record<Lang, { title: string; rows: Row[] }[]> = {
         row('Statistics', 'Basic', 'Detailed', 'Advanced', 'Advanced'),
         row('Choice of period and customer path', false, false, true, true),
         row('Export of players and coupons', false, false, true, true),
-        row('A/B testing', false, false, true, true),
       ],
     },
     {
       title: 'Service',
       rows: [
-        row('API access', false, 'Read only', 'Full', 'Full'),
         row('Dedicated support', false, false, false, true),
         row('Custom integrations', false, false, false, true),
       ],

@@ -140,7 +140,7 @@ export default function ActionsPage() {
               <section>
                 <h2 className="text-xl">{text.sequence}</h2>
                 <p className="mb-4 mt-1 text-sm text-muted-foreground">
-                  {text.sequenceHelp(active.length)}{' '}
+                  {text.sequenceHelp}{' '}
                   <a href="/dashboard/settings#rules" className="font-semibold text-foreground underline underline-offset-4">
                     {text.rulesLink}
                   </a>

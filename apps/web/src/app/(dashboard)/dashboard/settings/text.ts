@@ -125,10 +125,7 @@ const fr = {
       `Un client qui perd peut rejouer tout de suite en faisant l’action suivante. Dès qu’il gagne, il doit attendre ${wait}.`,
     winLimit: (wins: number, days: number) =>
       `Limite de gains : ${wins} par client sur ${days > 1 ? `${days} jours` : '1 jour'}.`,
-    total: (n: number) =>
-      n === 1
-        ? 'Chaque action compte une seule fois par client. Vous n’avez qu’une action active : un même client ne pourra jouer qu’une fois.'
-        : `Chaque action compte une seule fois par client. Avec vos ${n} actions actives, un même client peut jouer ${n} fois au total.`,
+    total: 'Il fait chaque action une seule fois. Quand il les a toutes faites, il rejoue sans action après le délai.',
     noAction: 'Aucune action n’est active : vos clients ne peuvent pas jouer.',
     manageActions: 'Gérer les actions demandées',
     example: 'Exemple',
@@ -138,7 +135,9 @@ const fr = {
     stepLose: (action: string) => `Il fait « ${action} », joue et perd.`,
     stepWin: (action: string) => `Il fait « ${action} », joue et gagne.`,
     stepAgain: (action: string) => `Il peut rejouer avec « ${action} ».`,
-    stepEnd: 'Il a fait toutes vos actions : il ne peut plus jouer.',
+    stepEnd: (wait: string) =>
+      `Il a fait toutes vos actions : il peut revenir jouer sans action, 1 fois toutes les ${wait}.`,
+    stepEndHourly: 'Il a fait toutes vos actions : il peut revenir jouer sans action, 1 fois par heure.',
   },
 
   pin: {
@@ -286,10 +285,7 @@ const en: SettingsText = {
     replay: (wait) =>
       `A customer who loses can play again right away by doing the next action. Once they win, they must wait ${wait}.`,
     winLimit: (wins, days) => `Win limit: ${wins} per customer over ${days > 1 ? `${days} days` : '1 day'}.`,
-    total: (n) =>
-      n === 1
-        ? 'Each action counts once per customer. You have one active action, so the same customer can only play once.'
-        : `Each action counts once per customer. With your ${n} active actions, the same customer can play ${n} times in total.`,
+    total: 'They do each action only once. When all are done, they play without one after the wait.',
     noAction: 'No action is active: your customers cannot play.',
     manageActions: 'Manage requested actions',
     example: 'Example',
@@ -299,7 +295,9 @@ const en: SettingsText = {
     stepLose: (action) => `They do “${action}”, play and lose.`,
     stepWin: (action) => `They do “${action}”, play and win.`,
     stepAgain: (action) => `They can play again with “${action}”.`,
-    stepEnd: 'They have done all your actions: they cannot play any more.',
+    stepEnd: (wait) =>
+      `They have done all your actions: they can come back and play without one, once every ${wait}.`,
+    stepEndHourly: 'They have done all your actions: they can come back and play without one, once an hour.',
   },
 
   pin: {

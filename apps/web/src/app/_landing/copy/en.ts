@@ -136,10 +136,10 @@ export const en: Copy = {
         audience: 'For a first game',
         monthly: 299,
         features: [
-          '500 plays a month',
+          '2,000 plays a month',
           '1 active game',
-          '3 prizes per game',
-          '3 types of action',
+          '10 prizes per game',
+          'Every type of action',
           'Coupons by email',
           'Basic statistics',
         ],
@@ -150,9 +150,9 @@ export const en: Copy = {
         audience: 'For several games and more customers',
         monthly: 599,
         features: [
-          '2,000 plays a month',
+          '20,000 plays a month',
           '3 active games',
-          '10 prizes per game',
+          'Unlimited prizes per game',
           'Every type of action',
           'Your colours and CSV export',
           'Full statistics',
@@ -194,7 +194,7 @@ export const en: Copy = {
       },
       {
         q: 'Can a customer play as often as they like?',
-        a: 'No. Each phone is recognised by a technical fingerprint, and a winner has to wait before winning again: 24 hours by default, and you can change it. With another phone, the same person can play again.',
+        a: 'No. Each phone is recognised by a technical fingerprint, and a winner has to wait before winning again: 24 hours by default, and you can change it. Once they have done all your actions, they can come back and play without one after that wait. With another phone, the same person can play again.',
       },
       {
         q: 'Can I limit the number of winners?',

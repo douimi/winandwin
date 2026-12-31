@@ -127,7 +127,6 @@ export const en = {
     stillToWin: 'Still to be won',
     playAgain: 'Play again',
     playAgainHint: 'You have another game with: {action}',
-    allDone: 'You have done everything on offer here. Thank you!',
     alreadyPlayed: 'You have already played',
     yourCoupon: 'Your coupon',
     maxWinsReached: 'You have won a lot already',

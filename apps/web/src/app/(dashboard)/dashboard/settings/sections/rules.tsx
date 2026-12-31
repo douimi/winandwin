@@ -106,7 +106,7 @@ export function RulesSection({ draft, errors, set, text, merchantId, lang, repla
 
 /**
  * The rules as a customer lives them. Mirrors services/api/src/routes/play.ts:
- * the wait runs per game, and an action already done never comes back.
+ * the wait runs per game, and an action already done is not asked again.
  */
 function RulesInWords({
   draft,
@@ -133,7 +133,7 @@ function RulesInWords({
       <div aria-live="polite" className="mt-3 space-y-2 text-[15px]">
         <p className="text-lg font-semibold leading-snug">{main}</p>
         <p>{t.winLimit(wins, days)}</p>
-        {actions !== null && actions.length > 0 && <p>{t.total(actions.length)}</p>}
+        {actions !== null && actions.length > 0 && <p>{t.total}</p>}
       </div>
       {actions?.length === 0 && (
         <Notice tone="danger" className="mt-4">
@@ -170,7 +170,7 @@ function Example({
     steps.push({ when: t.later(t.duration(hours)), what: t.stepAgain(second) })
     if (third) steps.push({ when: t.later(t.duration(hours * 2)), what: t.stepAgain(third) })
   }
-  if (actions.length <= 3) steps.push({ when: '', what: t.stepEnd })
+  if (actions.length <= 3) steps.push({ when: '', what: hours === 1 ? t.stepEndHourly : t.stepEnd(t.duration(hours)) })
 
   return (
     <div className="mt-5 border-t border-border pt-4">

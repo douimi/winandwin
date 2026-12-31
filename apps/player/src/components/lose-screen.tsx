@@ -31,12 +31,10 @@ export function LoseScreen({ config, theme, nextAction, canReplay, onReplay }: P
           <button class="button" type="button" onClick={onReplay}>{t.playAgain}</button>
           <p class="note">{fill(t.playAgainHint, { action: short[nextAction.type] ?? nextAction.label })}</p>
         </>
-      ) : nextAction ? (
-        <NextGame at={nextAt} />
       ) : (
-        <p class="lead">{t.allDone}</p>
+        <NextGame at={nextAt} />
       )}
-      {nextAction && <PrizeList prizes={config.game.prizes} title={t.stillToWin} />}
+      <PrizeList prizes={config.game.prizes} title={t.stillToWin} />
     </Page>
   )
 }

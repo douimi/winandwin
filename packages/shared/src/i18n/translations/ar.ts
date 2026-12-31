@@ -124,7 +124,6 @@ export const ar: Translations = {
     stillToWin: 'جوائز ما زالت في انتظارك',
     playAgain: 'العب مرة أخرى',
     playAgainHint: 'لديك لعبة أخرى مع: {action}',
-    allDone: 'أكملت كل الخطوات المقترحة هنا. شكراً لك!',
     alreadyPlayed: 'لقد لعبت من قبل',
     yourCoupon: 'قسيمتك',
     maxWinsReached: 'لقد فزت كثيراً',

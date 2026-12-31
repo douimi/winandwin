@@ -12,15 +12,14 @@ interface Props {
 
 export function AlreadyPlayedScreen({ playerState, shopName }: Props) {
   const t = useT().player
-  const { lastCoupon: coupon, lastPlayResult, maxWinsReached, allCtasCompleted, nextPlayAt } = playerState
+  const { lastCoupon: coupon, lastPlayResult, maxWinsReached, nextPlayAt } = playerState
 
   if (lastPlayResult === 'win' && coupon) {
     return (
       <Page>
         <h1>{t.yourCoupon}</h1>
         <Ticket shopName={shopName} coupon={coupon} prize={readPrize(coupon.code)} />
-        {/* With every action done, waiting would not give another game */}
-        {nextPlayAt && !allCtasCompleted && <NextGame at={new Date(nextPlayAt).getTime()} />}
+        {nextPlayAt && <NextGame at={new Date(nextPlayAt).getTime()} />}
       </Page>
     )
   }
@@ -29,9 +28,9 @@ export function AlreadyPlayedScreen({ playerState, shopName }: Props) {
     <Page class="is-centered">
       <h1>{maxWinsReached ? t.maxWinsReached : t.alreadyPlayed}</h1>
       <p class="lead">
-        {maxWinsReached ? t.maxWinsMessage : allCtasCompleted ? t.allDone : fill(t.loseMessage, { shop: shopName })}
+        {maxWinsReached ? t.maxWinsMessage : fill(t.loseMessage, { shop: shopName })}
       </p>
-      {!maxWinsReached && !allCtasCompleted && (nextPlayAt
+      {!maxWinsReached && (nextPlayAt
         ? <NextGame at={new Date(nextPlayAt).getTime()} />
         : <p class="lead">{t.comeBackLater}</p>)}
     </Page>

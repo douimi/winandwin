@@ -379,7 +379,9 @@ playRouter.get('/:slug/state', async (c) => {
     if (ctaMode === 'one_and_done') {
       canPlay = playsInCooldown === 0 && !maxWinsReached
     } else {
-      canPlay = !hasWonInCooldown && !allCtasCompleted && !maxWinsReached
+      // Another action gives another play right away; once all are done, the
+      // player comes back after the cooldown
+      canPlay = !hasWonInCooldown && !(allCtasCompleted && playsInCooldown > 0) && !maxWinsReached
     }
 
     // Calculate next play time
@@ -533,15 +535,19 @@ playRouter.post('/:slug/spin', async (c) => {
     if (body === null) throw new Error('Invalid JSON body')
 
     // Validate at least one action completed
-    if (!isActionList(body.completedActions)) {
-      return c.json(
+    const actionsRequired = () =>
+      c.json(
         {
           success: false,
           error: { code: 'ACTIONS_REQUIRED', message: 'Complete at least one action to play' },
         },
         400,
       )
-    }
+    // Only a returning player who has done them all may play without one; that
+    // is checked below, once their history is known.
+    const playsWithoutAction =
+      Array.isArray(body.completedActions) && body.completedActions.length === 0 && !!player[0]
+    if (!playsWithoutAction && !isActionList(body.completedActions)) return actionsRequired()
 
     if (!body.fingerprintId) {
       return c.json(
@@ -645,6 +651,8 @@ playRouter.post('/:slug/spin', async (c) => {
 
     const allCtasCompleted = totalCtaTypes.length > 0 && totalCtaTypes.every((t) => completedActionsEver.includes(t))
 
+    if (playsWithoutAction && !allCtasCompleted) return actionsRequired()
+
     if (!isTestMode) {
       const ctaMode = merchantData.ctaMode || 'one_and_done'
 
@@ -681,8 +689,8 @@ playRouter.post('/:slug/spin', async (c) => {
         )
       }
 
-      // In "replay_with_ctas" mode: block if all CTAs are exhausted
-      if (ctaMode === 'replay_with_ctas' && totalCtaTypes.length > 0 && allCtasCompleted) {
+      // In "replay_with_ctas" mode: once all CTAs are done, one play per cooldown
+      if (ctaMode === 'replay_with_ctas' && allCtasCompleted && recentPlays.length > 0) {
         return c.json(
           {
             success: false,

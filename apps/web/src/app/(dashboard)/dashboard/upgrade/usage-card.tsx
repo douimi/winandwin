@@ -24,7 +24,7 @@ export function UsageCard({
       <div>
         <h2 className="text-base font-semibold text-muted-foreground">{text.current}</h2>
         <p className="font-display text-4xl font-bold leading-tight tracking-tight">{text.names[tier]}</p>
-        <p className="mt-1 text-[15px]">{price === null ? text.custom : `${price} € ${text.perMonth}`}</p>
+        <p className="mt-1 text-[15px]">{price === null ? text.custom : `${price} MAD ${text.perMonth}`}</p>
       </div>
       <div className="md:border-l md:border-border md:pl-10">
         <h2 className="text-base font-semibold text-muted-foreground">{text.usage}</h2>
