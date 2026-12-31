@@ -3,6 +3,7 @@ import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { prettyJSON } from 'hono/pretty-json'
 import { dbMiddleware } from './middleware/db'
+import { merchantAuth } from './middleware/merchant-auth'
 import { playerRateLimit, merchantRateLimit, adminRateLimit } from './middleware/rate-limit'
 import { securityHeaders } from './middleware/security'
 import { couponsRouter } from './routes/coupons'
@@ -50,6 +51,7 @@ app.use(
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowHeaders: ['Content-Type', 'Authorization', 'x-admin-key'],
       credentials: true,
+      maxAge: 86400, // let browsers cache preflights
     })
 
     return corsMiddleware(c, next)
@@ -59,15 +61,15 @@ app.use(
 // DB middleware for all API routes
 app.use('/api/*', dbMiddleware)
 
-// Rate limiting per route category
+// Auth + rate limiting per route category (coupons mixes public and merchant
+// routes, so it applies these itself)
 app.use('/api/v1/play/*', playerRateLimit)
-app.use('/api/v1/merchants/*', merchantRateLimit)
-app.use('/api/v1/games/*', merchantRateLimit)
-app.use('/api/v1/prizes/*', merchantRateLimit)
-app.use('/api/v1/coupons/*', merchantRateLimit)
-app.use('/api/v1/ctas/*', merchantRateLimit)
-app.use('/api/v1/players/*', merchantRateLimit)
-app.use('/api/v1/stats/*', merchantRateLimit)
+app.use('/api/v1/merchants/*', merchantAuth, merchantRateLimit)
+app.use('/api/v1/games/*', merchantAuth, merchantRateLimit)
+app.use('/api/v1/prizes/*', merchantAuth, merchantRateLimit)
+app.use('/api/v1/ctas/*', merchantAuth, merchantRateLimit)
+app.use('/api/v1/players/*', merchantAuth, merchantRateLimit)
+app.use('/api/v1/stats/*', merchantAuth, merchantRateLimit)
 app.use('/api/v1/admin/*', adminRateLimit)
 
 // Routes

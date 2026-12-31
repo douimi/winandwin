@@ -7,6 +7,8 @@ export interface AppEnv {
     ADMIN_API_KEY: string
     RESEND_API_KEY?: string
     ALLOWED_ORIGINS?: string
+    /** 'true' lets ?testmode=unlimited skip play limits (local dev only) */
+    ALLOW_TEST_MODE?: string
     // GAME_CONFIG_CACHE: KVNamespace
     // GAME_SESSION: DurableObjectNamespace
   }

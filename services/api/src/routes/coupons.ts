@@ -3,9 +3,22 @@ import { eq, and, count, asc, desc, ilike, or, type SQL } from 'drizzle-orm'
 import { coupons, merchants, players } from '@winandwin/db/schema'
 import { paginationSchema } from '@winandwin/shared/validators'
 import { z } from 'zod'
+import { merchantAuth, ownedBy } from '../middleware/merchant-auth'
+import { merchantRateLimit, pinRateLimit, publicRateLimit } from '../middleware/rate-limit'
 import type { AppEnv } from '../types'
 
 export const couponsRouter = new Hono<AppEnv>()
+
+// /lookup and /validate serve the public coupon page: they are the only
+// routes here without merchantAuth.
+const ownCoupon = ownedBy(async (db, id) => {
+  const rows = await db
+    .select({ merchantId: coupons.merchantId })
+    .from(coupons)
+    .where(eq(coupons.id, id))
+    .limit(1)
+  return rows[0]?.merchantId
+})
 
 // Whitelist of sortable columns — never trust the client to name a column.
 const SORTABLE_COLUMNS = {
@@ -23,7 +36,7 @@ const SORTABLE_COLUMNS = {
 type SortKey = keyof typeof SORTABLE_COLUMNS
 
 // GET / — List coupons for a merchant with pagination + sort + search
-couponsRouter.get('/', async (c) => {
+couponsRouter.get('/', merchantAuth, merchantRateLimit, async (c) => {
   try {
     const db = c.get('db')
     const query = c.req.query()
@@ -138,7 +151,7 @@ couponsRouter.get('/', async (c) => {
 })
 
 // POST /:id/redeem — Redeem a coupon
-couponsRouter.post('/:id/redeem', async (c) => {
+couponsRouter.post('/:id/redeem', merchantAuth, merchantRateLimit, ownCoupon, async (c) => {
   try {
     const db = c.get('db')
     const id = c.req.param('id')
@@ -208,7 +221,7 @@ couponsRouter.post('/:id/redeem', async (c) => {
 })
 
 // POST /:id/revoke — Revoke a coupon
-couponsRouter.post('/:id/revoke', async (c) => {
+couponsRouter.post('/:id/revoke', merchantAuth, merchantRateLimit, ownCoupon, async (c) => {
   try {
     const db = c.get('db')
     const id = c.req.param('id')
@@ -251,7 +264,7 @@ couponsRouter.post('/:id/revoke', async (c) => {
 })
 
 // GET /api/v1/coupons/lookup/:code — Look up a coupon by code (public, for validation page)
-couponsRouter.get('/lookup/:code', async (c) => {
+couponsRouter.get('/lookup/:code', publicRateLimit, async (c) => {
   try {
     const db = c.get('db')
     const code = c.req.param('code')
@@ -316,7 +329,7 @@ const validateSchema = z.object({
 })
 
 // POST /api/v1/coupons/validate — Validate and redeem a coupon with merchant PIN
-couponsRouter.post('/validate', async (c) => {
+couponsRouter.post('/validate', pinRateLimit, async (c) => {
   try {
     const db = c.get('db')
     const body = await c.req.json()

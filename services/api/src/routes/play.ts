@@ -513,7 +513,9 @@ playRouter.post('/:slug/spin', async (c) => {
     }
 
     // Step d: Check frequency limits — new replay logic
-    const isTestMode = c.req.query('testmode') === 'unlimited'
+    // Skips cooldowns, so it must never be enabled on the live API
+    const isTestMode =
+      c.env.ALLOW_TEST_MODE === 'true' && c.req.query('testmode') === 'unlimited'
     const cooldownHours = merchantData.cooldownHours || 24
     const cooldownMs = cooldownHours * 60 * 60 * 1000
     const cooldownStart = new Date(Date.now() - cooldownMs)

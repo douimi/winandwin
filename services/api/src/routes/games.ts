@@ -4,35 +4,43 @@ import { games, prizes, merchants } from '@winandwin/db/schema'
 import { createGameSchema, addPrizeSchema } from '@winandwin/shared/validators'
 import { pickMainGame, resolveActiveGame } from '../lib/active-game'
 import { getTierLimits } from '../lib/tier-limits'
+import { ownedBy } from '../middleware/merchant-auth'
 import type { AppEnv } from '../types'
 
 export const gamesRouter = new Hono<AppEnv>()
 
-// GET / — List games, optionally filtered by merchantId
+gamesRouter.use(
+  '/:id/*',
+  ownedBy(async (db, id) => {
+    const rows = await db
+      .select({ merchantId: games.merchantId })
+      .from(games)
+      .where(eq(games.id, id))
+      .limit(1)
+    return rows[0]?.merchantId
+  }),
+)
+
+// GET / — List the merchant's games
 gamesRouter.get('/', async (c) => {
   try {
     const db = c.get('db')
-    const merchantId = c.req.query('merchantId')
-
-    const conditions = merchantId ? eq(games.merchantId, merchantId) : undefined
+    const merchantId = c.get('merchantId')!
 
     const gameList = await db.query.games.findMany({
-      where: conditions,
+      where: eq(games.merchantId, merchantId),
       with: { prizes: true },
       orderBy: (games, { desc }) => [desc(games.createdAt), desc(games.id)],
     })
 
     // Flag the game currently served on the merchant's main URL
-    let mainGameId: string | undefined
-    if (merchantId) {
-      const merchant = await db
-        .select({ defaultGameId: merchants.defaultGameId })
-        .from(merchants)
-        .where(eq(merchants.id, merchantId))
-        .limit(1)
-      const activeOldestFirst = gameList.filter((g) => g.status === 'active').reverse()
-      mainGameId = pickMainGame(activeOldestFirst, merchant[0]?.defaultGameId ?? null)?.id
-    }
+    const merchant = await db
+      .select({ defaultGameId: merchants.defaultGameId })
+      .from(merchants)
+      .where(eq(merchants.id, merchantId))
+      .limit(1)
+    const activeOldestFirst = gameList.filter((g) => g.status === 'active').reverse()
+    const mainGameId = pickMainGame(activeOldestFirst, merchant[0]?.defaultGameId ?? null)?.id
 
     // Flatten for list view: return prize count instead of full prize objects
     const data = gameList.map((game) => ({
@@ -106,66 +114,55 @@ gamesRouter.post('/', async (c) => {
       )
     }
 
-    const merchantId = c.req.query('merchantId') || body.merchantId
-    if (!merchantId) {
-      return c.json(
-        { success: false, error: { code: 'VALIDATION_ERROR', message: 'merchantId is required' } },
-        400,
-      )
-    }
+    const merchantId = c.get('merchantId')!
 
     const { type, name, config } = parsed.data
 
-    // Test mode bypass
-    const isTestMode = c.req.query('testmode') === 'unlimited'
+    // Tier limit: check maxGames
+    const merchantResult = await db
+      .select()
+      .from(merchants)
+      .where(eq(merchants.id, merchantId))
+      .limit(1)
 
-    if (!isTestMode) {
-      // Tier limit: check maxGames
-      const merchantResult = await db
-        .select()
-        .from(merchants)
-        .where(eq(merchants.id, merchantId))
-        .limit(1)
+    if (merchantResult.length > 0) {
+      const tierLimits = await getTierLimits(db)
+      const tier = merchantResult[0]!.subscriptionTier as keyof typeof tierLimits
+      const limits = tierLimits[tier] as Record<string, unknown> | undefined
+      const maxGames = (limits?.maxGames as number) ?? 999
 
-      if (merchantResult.length > 0) {
-        const tierLimits = await getTierLimits(db)
-        const tier = merchantResult[0]!.subscriptionTier as keyof typeof tierLimits
-        const limits = tierLimits[tier] as Record<string, unknown> | undefined
-        const maxGames = (limits?.maxGames as number) ?? 999
+      const gameCountResult = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(games)
+        .where(eq(games.merchantId, merchantId))
 
-        const gameCountResult = await db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(games)
-          .where(eq(games.merchantId, merchantId))
-
-        const gameCount = gameCountResult[0]?.count ?? 0
-        if (gameCount >= maxGames) {
-          return c.json(
-            {
-              success: false,
-              error: {
-                code: 'TIER_LIMIT',
-                message: `Your plan allows ${maxGames} active game${maxGames !== 1 ? 's' : ''}. Upgrade to create more.`,
-              },
+      const gameCount = gameCountResult[0]?.count ?? 0
+      if (gameCount >= maxGames) {
+        return c.json(
+          {
+            success: false,
+            error: {
+              code: 'TIER_LIMIT',
+              message: `Your plan allows ${maxGames} active game${maxGames !== 1 ? 's' : ''}. Upgrade to create more.`,
             },
-            403,
-          )
-        }
+          },
+          403,
+        )
+      }
 
-        // Tier limit: check maxPrizes
-        const maxPrizes = (limits?.maxPrizes as number) ?? 999
-        if (config.prizes.length > maxPrizes) {
-          return c.json(
-            {
-              success: false,
-              error: {
-                code: 'TIER_LIMIT',
-                message: `Your plan allows ${maxPrizes} prize${maxPrizes !== 1 ? 's' : ''} per game.`,
-              },
+      // Tier limit: check maxPrizes
+      const maxPrizes = (limits?.maxPrizes as number) ?? 999
+      if (config.prizes.length > maxPrizes) {
+        return c.json(
+          {
+            success: false,
+            error: {
+              code: 'TIER_LIMIT',
+              message: `Your plan allows ${maxPrizes} prize${maxPrizes !== 1 ? 's' : ''} per game.`,
             },
-            403,
-          )
-        }
+          },
+          403,
+        )
       }
     }
 
@@ -310,40 +307,36 @@ gamesRouter.post('/:id/prizes', async (c) => {
       )
     }
 
-    const isTestMode = c.req.query('testmode') === 'unlimited'
-
     // Enforce tier maxPrizes limit
-    if (!isTestMode) {
-      const merchantResult = await db
-        .select()
-        .from(merchants)
-        .where(eq(merchants.id, game[0]!.merchantId))
-        .limit(1)
+    const merchantResult = await db
+      .select()
+      .from(merchants)
+      .where(eq(merchants.id, game[0]!.merchantId))
+      .limit(1)
 
-      if (merchantResult.length > 0) {
-        const tierLimits = await getTierLimits(db)
-        const tier = merchantResult[0]!.subscriptionTier as keyof typeof tierLimits
-        const limits = tierLimits[tier] as Record<string, unknown> | undefined
-        const maxPrizes = (limits?.maxPrizes as number) ?? 999
+    if (merchantResult.length > 0) {
+      const tierLimits = await getTierLimits(db)
+      const tier = merchantResult[0]!.subscriptionTier as keyof typeof tierLimits
+      const limits = tierLimits[tier] as Record<string, unknown> | undefined
+      const maxPrizes = (limits?.maxPrizes as number) ?? 999
 
-        const countResult = await db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(prizes)
-          .where(eq(prizes.gameId, gameId))
+      const countResult = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(prizes)
+        .where(eq(prizes.gameId, gameId))
 
-        const currentCount = countResult[0]?.count ?? 0
-        if (currentCount >= maxPrizes) {
-          return c.json(
-            {
-              success: false,
-              error: {
-                code: 'TIER_LIMIT',
-                message: `Your plan allows ${maxPrizes} prize${maxPrizes !== 1 ? 's' : ''} per game.`,
-              },
+      const currentCount = countResult[0]?.count ?? 0
+      if (currentCount >= maxPrizes) {
+        return c.json(
+          {
+            success: false,
+            error: {
+              code: 'TIER_LIMIT',
+              message: `Your plan allows ${maxPrizes} prize${maxPrizes !== 1 ? 's' : ''} per game.`,
             },
-            403,
-          )
-        }
+          },
+          403,
+        )
       }
     }
 

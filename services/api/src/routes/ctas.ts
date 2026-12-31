@@ -4,6 +4,7 @@ import { ctas, merchants } from '@winandwin/db/schema'
 import { createCtaSchema } from '@winandwin/shared/validators'
 import { getTierLimits } from '../lib/tier-limits'
 import { z } from 'zod'
+import { ownedBy } from '../middleware/merchant-auth'
 import type { AppEnv } from '../types'
 
 const updateCtaSchema = z.object({
@@ -13,6 +14,18 @@ const updateCtaSchema = z.object({
 })
 
 export const ctasRouter = new Hono<AppEnv>()
+
+ctasRouter.use(
+  '/:id/*',
+  ownedBy(async (db, id) => {
+    const rows = await db
+      .select({ merchantId: ctas.merchantId })
+      .from(ctas)
+      .where(eq(ctas.id, id))
+      .limit(1)
+    return rows[0]?.merchantId
+  }),
+)
 
 // GET / — List CTAs for a merchant
 ctasRouter.get('/', async (c) => {
@@ -48,13 +61,7 @@ ctasRouter.post('/', async (c) => {
     const db = c.get('db')
     const body = await c.req.json()
 
-    const merchantId = body.merchantId
-    if (!merchantId) {
-      return c.json(
-        { success: false, error: { code: 'VALIDATION_ERROR', message: 'merchantId is required' } },
-        400,
-      )
-    }
+    const merchantId = c.get('merchantId')!
 
     const parsed = createCtaSchema.safeParse(body)
     if (!parsed.success) {
@@ -71,41 +78,36 @@ ctasRouter.post('/', async (c) => {
       )
     }
 
-    // Test mode bypass
-    const isTestMode = c.req.query('testmode') === 'unlimited'
+    // Tier limit: check maxCtas
+    const merchantResult = await db
+      .select()
+      .from(merchants)
+      .where(eq(merchants.id, merchantId))
+      .limit(1)
 
-    if (!isTestMode) {
-      // Tier limit: check maxCtas
-      const merchantResult = await db
-        .select()
-        .from(merchants)
-        .where(eq(merchants.id, merchantId))
-        .limit(1)
+    if (merchantResult.length > 0) {
+      const tierLimits = await getTierLimits(db)
+      const tier = merchantResult[0]!.subscriptionTier as keyof typeof tierLimits
+      const limits = tierLimits[tier] as Record<string, unknown> | undefined
+      const maxCtas = (limits?.maxCtas as number) ?? 999
 
-      if (merchantResult.length > 0) {
-        const tierLimits = await getTierLimits(db)
-        const tier = merchantResult[0]!.subscriptionTier as keyof typeof tierLimits
-        const limits = tierLimits[tier] as Record<string, unknown> | undefined
-        const maxCtas = (limits?.maxCtas as number) ?? 999
+      const ctaCountResult = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(ctas)
+        .where(eq(ctas.merchantId, merchantId))
 
-        const ctaCountResult = await db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(ctas)
-          .where(eq(ctas.merchantId, merchantId))
-
-        const ctaCount = ctaCountResult[0]?.count ?? 0
-        if (ctaCount >= maxCtas) {
-          return c.json(
-            {
-              success: false,
-              error: {
-                code: 'TIER_LIMIT',
-                message: `Your plan allows ${maxCtas} CTA${maxCtas !== 1 ? 's' : ''}. Upgrade to add more.`,
-              },
+      const ctaCount = ctaCountResult[0]?.count ?? 0
+      if (ctaCount >= maxCtas) {
+        return c.json(
+          {
+            success: false,
+            error: {
+              code: 'TIER_LIMIT',
+              message: `Your plan allows ${maxCtas} CTA${maxCtas !== 1 ? 's' : ''}. Upgrade to add more.`,
             },
-            403,
-          )
-        }
+          },
+          403,
+        )
       }
     }
 

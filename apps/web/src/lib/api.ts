@@ -28,6 +28,35 @@ export class ApiError extends Error {
   }
 }
 
+let cachedToken: { value: Promise<string>; expiresAt: number } | null = null
+
+/**
+ * API token of the signed-in merchant. In the browser it comes from
+ * /api/token and is reused until shortly before it expires; server components
+ * have no such endpoint and must pass their own (see lib/api-token.ts).
+ */
+function getBrowserToken(): Promise<string> | undefined {
+  if (typeof window === 'undefined') return undefined
+  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value
+
+  const value = fetch('/api/token', { cache: 'no-store' }).then(async (res) => {
+    if (!res.ok) throw new ApiError('UNAUTHORIZED', 'Please sign in again.', res.status)
+    return ((await res.json()) as { token: string }).token
+  })
+  const entry = { value, expiresAt: Date.now() + 10 * 60 * 1000 }
+  cachedToken = entry
+  // Don't keep a failed attempt around
+  value.catch(() => {
+    if (cachedToken === entry) cachedToken = null
+  })
+  return value
+}
+
+/** Forget the token: another user may sign in without a page reload. */
+export function clearApiToken() {
+  cachedToken = null
+}
+
 /** Default request timeout in milliseconds */
 const REQUEST_TIMEOUT_MS = 15_000
 
@@ -41,8 +70,9 @@ async function request<T>(
     ...(options.headers as Record<string, string> | undefined),
   }
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`
+  const auth = token ?? (await getBrowserToken())
+  if (auth) {
+    headers['Authorization'] = `Bearer ${auth}`
   }
 
   const url = `${API_BASE}${path}`
@@ -198,15 +228,23 @@ export interface CreateMerchantPayload {
   }
 }
 
-export async function createMerchant(
-  payload: CreateMerchantPayload,
-  token?: string,
-): Promise<Merchant> {
-  return request<Merchant>(
-    '/api/v1/merchants',
-    { method: 'POST', body: JSON.stringify(payload) },
-    token,
-  )
+/** Goes through our own server, which checks who the new merchant belongs to. */
+export async function createMerchant(payload: CreateMerchantPayload): Promise<Merchant> {
+  const res = await fetch('/api/merchants', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const json = (await res.json().catch(() => null)) as ApiResponse<Merchant> | null
+  if (!res.ok || !json?.success) {
+    throw new ApiError(
+      json?.error?.code ?? 'UNKNOWN',
+      json?.error?.message ?? `Request failed with status ${res.status}`,
+      res.status,
+    )
+  }
+  clearApiToken() // the current one was issued before the merchant existed
+  return json.data as Merchant
 }
 
 export async function fetchMerchant(
@@ -545,7 +583,8 @@ export async function fetchCoupons(
   if (params.status) search.set('status', params.status)
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (token) headers['Authorization'] = `Bearer ${token}`
+  const auth = token ?? (await getBrowserToken())
+  if (auth) headers['Authorization'] = `Bearer ${auth}`
 
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 15_000)
@@ -763,7 +802,8 @@ export async function fetchPlayers(
   if (params.search) search.set('search', params.search)
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (token) headers['Authorization'] = `Bearer ${token}`
+  const auth = token ?? (await getBrowserToken())
+  if (auth) headers['Authorization'] = `Bearer ${auth}`
 
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 15_000)

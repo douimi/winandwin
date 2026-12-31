@@ -4,6 +4,7 @@ import { MerchantProvider } from '@/lib/merchant-context'
 import { AppLangProvider } from '@/lib/i18n/app-lang-context'
 import { DashboardShell } from './dashboard-shell'
 import { fetchMerchant } from '@/lib/api'
+import { createApiToken } from '@/lib/api-token'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { session, merchantId, isAdmin } = await requireSessionWithMerchant()
@@ -21,7 +22,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   if (merchantId) {
     try {
-      const merchant = await fetchMerchant(merchantId)
+      const merchant = await fetchMerchant(
+        merchantId,
+        await createApiToken(session.user.id, merchantId),
+      )
       merchantName = merchant.name
       merchantSlug = merchant.slug
       merchantTier = merchant.subscriptionTier

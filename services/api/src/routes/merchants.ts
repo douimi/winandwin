@@ -1,8 +1,9 @@
 import { Hono } from 'hono'
-import { and, eq, count } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { games, merchants, users } from '@winandwin/db/schema'
-import { createMerchantSchema, paginationSchema, merchantCategorySchema } from '@winandwin/shared/validators'
+import { createMerchantSchema, merchantCategorySchema } from '@winandwin/shared/validators'
 import { z } from 'zod'
+import { ownedBy } from '../middleware/merchant-auth'
 import type { AppEnv } from '../types'
 
 const updateMerchantSchema = z.object({
@@ -42,40 +43,7 @@ const updateMerchantSchema = z.object({
 
 export const merchantsRouter = new Hono<AppEnv>()
 
-// GET / — List merchants with pagination
-merchantsRouter.get('/', async (c) => {
-  try {
-    const db = c.get('db')
-    const query = c.req.query()
-    const { page, pageSize } = paginationSchema.parse(query)
-
-    const offset = (page - 1) * pageSize
-
-    const [merchantList, totalResult] = await Promise.all([
-      db.select().from(merchants).limit(pageSize).offset(offset),
-      db.select({ total: count() }).from(merchants),
-    ])
-
-    const total = totalResult[0]?.total ?? 0
-
-    return c.json({
-      success: true,
-      data: merchantList,
-      pagination: {
-        page,
-        pageSize,
-        total,
-        totalPages: Math.ceil(total / pageSize),
-      },
-    })
-  } catch (err) {
-    console.error('Error listing merchants:', err)
-    return c.json(
-      { success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to list merchants' } },
-      500,
-    )
-  }
-})
+merchantsRouter.use('/:id/*', ownedBy(async (_db, id) => id))
 
 // GET /:id — Get single merchant by ID
 merchantsRouter.get('/:id', async (c) => {
@@ -102,7 +70,7 @@ merchantsRouter.get('/:id', async (c) => {
   }
 })
 
-// POST / — Create a merchant (and optionally link to user)
+// POST / — Create the signed-in user's merchant
 merchantsRouter.post('/', async (c) => {
   try {
     const db = c.get('db')
@@ -123,7 +91,20 @@ merchantsRouter.post('/', async (c) => {
       )
     }
 
-    const { name, category, email, userId, address, phone } = parsed.data
+    const { name, category, email, address, phone } = parsed.data
+    const userId = c.get('userId')!
+
+    const [user] = await db
+      .select({ merchantId: users.merchantId })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+    if (!user || user.merchantId) {
+      return c.json(
+        { success: false, error: { code: 'ALREADY_EXISTS', message: 'This account already has a business.' } },
+        409,
+      )
+    }
 
     // Generate slug from name
     const baseSlug = name
@@ -155,13 +136,7 @@ merchantsRouter.post('/', async (c) => {
 
     const merchant = result[0]!
 
-    // If userId provided, link user to this merchant
-    if (userId) {
-      await db
-        .update(users)
-        .set({ merchantId: merchant.id })
-        .where(eq(users.id, userId))
-    }
+    await db.update(users).set({ merchantId: merchant.id }).where(eq(users.id, userId))
 
     return c.json({ success: true, data: merchant }, 201)
   } catch (err) {

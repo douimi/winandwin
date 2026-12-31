@@ -7,11 +7,12 @@ import {
   type GameWithStats,
   type UsageStats,
 } from '@/lib/api'
+import { createApiToken } from '@/lib/api-token'
 import { requireSessionWithMerchant } from '@/lib/session'
 import { DashboardOverview } from './dashboard-client'
 
 export default async function DashboardPage() {
-  const { merchantId } = await requireSessionWithMerchant()
+  const { session, merchantId } = await requireSessionWithMerchant()
 
   let stats: StatsOverview | null = null
   let games: GameWithStats[] = []
@@ -21,11 +22,12 @@ export default async function DashboardPage() {
 
   if (merchantId) {
     try {
+      const token = await createApiToken(session.user.id, merchantId)
       const [statsData, gamesData, usageData, merchantData] = await Promise.all([
-        fetchStatsOverview(merchantId).catch(() => null),
-        fetchGames(merchantId).catch(() => [] as GameWithStats[]),
-        fetchUsageStats(merchantId).catch(() => null),
-        fetchMerchant(merchantId).catch(() => null),
+        fetchStatsOverview(merchantId, token).catch(() => null),
+        fetchGames(merchantId, token).catch(() => [] as GameWithStats[]),
+        fetchUsageStats(merchantId, token).catch(() => null),
+        fetchMerchant(merchantId, token).catch(() => null),
       ])
       stats = statsData
       games = gamesData

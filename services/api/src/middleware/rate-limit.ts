@@ -1,3 +1,4 @@
+import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import type { AppEnv } from '../types'
 
@@ -83,15 +84,42 @@ export const playerRateLimit = createMiddleware<AppEnv>(async (c, next) => {
   await next()
 })
 
+/** Public coupon page lookups: 30 requests/min per IP */
+export const publicRateLimit = createMiddleware<AppEnv>(async (c, next) => {
+  if (!checkRateLimit(`public:${getClientIP(c)}`, 30, ONE_MINUTE).allowed) {
+    return tooManyRequests(c)
+  }
+  await next()
+})
+
+/** Coupon PIN entry: 10 attempts/min per IP, to slow down PIN guessing */
+export const pinRateLimit = createMiddleware<AppEnv>(async (c, next) => {
+  if (!checkRateLimit(`pin:${getClientIP(c)}`, 10, ONE_MINUTE).allowed) {
+    return tooManyRequests(c)
+  }
+  await next()
+})
+
+function tooManyRequests(c: Context<AppEnv>) {
+  return c.json(
+    {
+      success: false,
+      error: { code: 'RATE_LIMITED', message: 'Too many requests. Please try again in a minute.' },
+    },
+    429,
+  )
+}
+
 /**
- * Rate limiting for merchant API routes: 60 requests/min per IP
+ * Rate limiting for merchant API routes: 120 requests/min per merchant.
+ * Runs after merchantAuth. Not keyed by IP: the dashboard's server-side
+ * calls all come from the same few Vercel addresses.
  */
 export const merchantRateLimit = createMiddleware<AppEnv>(async (c, next) => {
-  const ip = getClientIP(c)
-  const key = `merchant:${ip}`
-  const { allowed, remaining, resetAt } = checkRateLimit(key, 60, ONE_MINUTE)
+  const key = `merchant:${c.get('merchantId') ?? c.get('userId')}`
+  const { allowed, remaining, resetAt } = checkRateLimit(key, 120, ONE_MINUTE)
 
-  c.header('X-RateLimit-Limit', '60')
+  c.header('X-RateLimit-Limit', '120')
   c.header('X-RateLimit-Remaining', String(remaining))
   c.header('X-RateLimit-Reset', String(Math.ceil(resetAt / 1000)))
 

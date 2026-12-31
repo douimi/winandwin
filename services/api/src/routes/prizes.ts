@@ -1,10 +1,24 @@
 import { Hono } from 'hono'
 import { eq } from 'drizzle-orm'
-import { prizes } from '@winandwin/db/schema'
+import { games, prizes } from '@winandwin/db/schema'
 import { updatePrizeSchema } from '@winandwin/shared/validators'
+import { ownedBy } from '../middleware/merchant-auth'
 import type { AppEnv } from '../types'
 
 export const prizesRouter = new Hono<AppEnv>()
+
+prizesRouter.use(
+  '/:id/*',
+  ownedBy(async (db, id) => {
+    const rows = await db
+      .select({ merchantId: games.merchantId })
+      .from(prizes)
+      .innerJoin(games, eq(prizes.gameId, games.id))
+      .where(eq(prizes.id, id))
+      .limit(1)
+    return rows[0]?.merchantId
+  }),
+)
 
 // PATCH /:id — Update prize fields
 prizesRouter.patch('/:id', async (c) => {

@@ -4,7 +4,7 @@ compatibility_date = "2025-03-15"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-ENVIRONMENT = "development"
+ENVIRONMENT = "production"
 
 # Persist console.log / errors so production issues can be inspected after the
 # fact (Cloudflare dashboard → Workers → winandwin-api → Logs).
