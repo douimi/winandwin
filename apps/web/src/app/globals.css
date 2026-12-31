@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* Shared components live outside this app, where Tailwind does not look. */
+@source '../../../../packages/ui/src';
 
 /* ─────────────────────────────────────────────────────────────
    winandwin.club design tokens. Every colour comes from the logo:
