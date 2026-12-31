@@ -79,22 +79,30 @@ ctasRouter.post('/', async (c) => {
     }
 
     // Tier limit: check maxCtas
-    const merchantResult = await db
-      .select()
-      .from(merchants)
-      .where(eq(merchants.id, merchantId))
-      .limit(1)
+    const [[merchantResult, existing, ctaCountResult], tierLimits] = await Promise.all([
+      db.batch([
+        db
+          .select({ subscriptionTier: merchants.subscriptionTier })
+          .from(merchants)
+          .where(eq(merchants.id, merchantId))
+          .limit(1),
+        db
+          .select({ id: ctas.id })
+          .from(ctas)
+          .where(and(eq(ctas.merchantId, merchantId), eq(ctas.type, parsed.data.type)))
+          .limit(1),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(ctas)
+          .where(eq(ctas.merchantId, merchantId)),
+      ]),
+      getTierLimits(db),
+    ])
 
     if (merchantResult.length > 0) {
-      const tierLimits = await getTierLimits(db)
       const tier = merchantResult[0]!.subscriptionTier as keyof typeof tierLimits
       const limits = tierLimits[tier] as Record<string, unknown> | undefined
       const maxCtas = (limits?.maxCtas as number) ?? 999
-
-      const ctaCountResult = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(ctas)
-        .where(eq(ctas.merchantId, merchantId))
 
       const ctaCount = ctaCountResult[0]?.count ?? 0
       if (ctaCount >= maxCtas) {
@@ -112,12 +120,6 @@ ctasRouter.post('/', async (c) => {
     }
 
     // Check if a CTA of this type already exists for this merchant
-    const existing = await db
-      .select()
-      .from(ctas)
-      .where(and(eq(ctas.merchantId, merchantId), eq(ctas.type, parsed.data.type)))
-      .limit(1)
-
     if (existing.length > 0) {
       return c.json(
         {

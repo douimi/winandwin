@@ -66,7 +66,7 @@ playersRouter.get('/', async (c) => {
 
     // Single aggregate query so the dashboard's KPI cards reflect the FULL
     // filtered set (not just the current page). Cheap — same WHERE as the list.
-    const [playerList, statsRow] = await Promise.all([
+    const [playerList, statsRow] = await db.batch([
       db
         .select({
           id: players.id,
@@ -198,36 +198,26 @@ playersRouter.get('/:id', async (c) => {
       )
     }
 
-    const playerRow = await db
-      .select({
-        id: players.id,
-        merchantId: players.merchantId,
-        name: players.name,
-        email: players.email,
-        phone: players.phone,
-        points: players.points,
-        totalPlays: players.totalPlays,
-        totalWins: players.totalWins,
-        suspiciousScore: players.suspiciousScore,
-        createdAt: players.createdAt,
-        lastSeenAt: players.lastSeenAt,
-      })
-      .from(players)
-      .where(and(eq(players.id, id), eq(players.merchantId, merchantId)))
-      .limit(1)
-
-    if (playerRow.length === 0) {
-      return c.json(
-        { success: false, error: { code: 'NOT_FOUND', message: 'Player not found' } },
-        404,
-      )
-    }
-
-    const player = playerRow[0]!
-
-    // Fire the play history + coupon list in parallel — both are small
-    // per-player queries so they're safe to run unbounded here.
-    const [playRows, couponRows] = await Promise.all([
+    // Plays and coupons are read along with the player to save a round trip;
+    // nothing is returned unless the player belongs to this merchant.
+    const [playerRow, playRows, couponRows] = await db.batch([
+      db
+        .select({
+          id: players.id,
+          merchantId: players.merchantId,
+          name: players.name,
+          email: players.email,
+          phone: players.phone,
+          points: players.points,
+          totalPlays: players.totalPlays,
+          totalWins: players.totalWins,
+          suspiciousScore: players.suspiciousScore,
+          createdAt: players.createdAt,
+          lastSeenAt: players.lastSeenAt,
+        })
+        .from(players)
+        .where(and(eq(players.id, id), eq(players.merchantId, merchantId)))
+        .limit(1),
       db
         .select({
           id: gamePlays.id,
@@ -265,6 +255,15 @@ playersRouter.get('/:id', async (c) => {
         .orderBy(desc(coupons.createdAt))
         .limit(100),
     ])
+
+    if (playerRow.length === 0) {
+      return c.json(
+        { success: false, error: { code: 'NOT_FOUND', message: 'Player not found' } },
+        404,
+      )
+    }
+
+    const player = playerRow[0]!
 
     return c.json({
       success: true,

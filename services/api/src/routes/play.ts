@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { eq, and, sql, gte, or, isNull } from 'drizzle-orm'
+import { eq, and, desc, sql, gte, or, isNull, type SQL } from 'drizzle-orm'
 import { merchants, prizes, players, gamePlays, coupons, ctas } from '@winandwin/db/schema'
 import {
   calculateCouponDates,
@@ -7,15 +7,64 @@ import {
   generateCouponCode,
   type PrizeConfig,
 } from '../lib/game-engine'
-import { resolveActiveGame } from '../lib/active-game'
+import {
+  activeGames,
+  activeGamesWithPrizes,
+  merchantIdBySlug,
+  pickGame,
+} from '../lib/active-game'
 import { sendCouponEmail } from '../lib/email'
-import { getTierLimits } from '../lib/tier-limits'
+import { getMonthlyLimit, getTierLimits, startOfMonth } from '../lib/tier-limits'
+import type { Database } from '@winandwin/db'
 import type { AppEnv } from '../types'
 
 export const playRouter = new Hono<AppEnv>()
 
 // All play routes accept ?game=<id> to target one game of the merchant;
-// without it they use the merchant's main game (see resolveActiveGame).
+// without it they use the merchant's main game (see pickGame).
+//
+// Every query is an HTTP round trip to the database, and players are waiting:
+// each route reads all it can in one batch, then checks the results in order.
+
+/** Public input, stored as is and expanded by the stats queries: check its shape. */
+function isActionList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= 50 &&
+    value.every((action) => typeof action === 'string' && action.length <= 50)
+  )
+}
+
+/** Plays of the current month, compared to the plan's monthly limit. */
+function monthlyPlays(db: Database, merchantId: SQL) {
+  return db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(gamePlays)
+    .where(and(eq(gamePlays.merchantId, merchantId), gte(gamePlays.playedAt, startOfMonth())))
+}
+
+/**
+ * Players are identified by fingerprintId only.
+ * hardwareId is recorded for fraud analytics but NOT used to match players:
+ * it is built from coarse signals (screen, GPU, CPU, RAM, timezone, platform)
+ * that are identical across all phones of the same model in the same region,
+ * so matching on it falsely flagged brand-new phones as "already played".
+ */
+function playerByFingerprint(db: Database, merchantId: SQL, fingerprintId: string) {
+  return db
+    .select({ id: players.id, email: players.email })
+    .from(players)
+    .where(and(eq(players.merchantId, merchantId), eq(players.fingerprintId, fingerprintId)))
+    .limit(1)
+}
+
+function enabledCtaTypes(db: Database, merchantId: SQL) {
+  return db
+    .select({ type: ctas.type })
+    .from(ctas)
+    .where(and(eq(ctas.merchantId, merchantId), eq(ctas.enabled, true)))
+}
 
 // GET /api/v1/play/:slug — Get game config for a merchant
 playRouter.get('/:slug', async (c) => {
@@ -23,12 +72,46 @@ playRouter.get('/:slug', async (c) => {
     const db = c.get('db')
     const slug = c.req.param('slug')
 
-    // Look up merchant by slug
-    const merchant = await db
-      .select()
-      .from(merchants)
-      .where(eq(merchants.slug, slug))
-      .limit(1)
+    const merchantId = merchantIdBySlug(slug)
+    const gameId = c.req.query('game')
+
+    const [[merchant, candidates, enabledCtas, monthlyPlaysResult], tierLimits] =
+      await Promise.all([
+        db.batch([
+          db
+            .select({
+              name: merchants.name,
+              language: merchants.language,
+              showLogo: merchants.showLogo,
+              showName: merchants.showName,
+              logoUrl: merchants.logoUrl,
+              description: merchants.description,
+              category: merchants.category,
+              primaryColor: merchants.primaryColor,
+              secondaryColor: merchants.secondaryColor,
+              backgroundUrl: merchants.backgroundUrl,
+              cooldownHours: merchants.cooldownHours,
+              ctaMode: merchants.ctaMode,
+              atmosphere: merchants.atmosphere,
+              customColor1: merchants.customColor1,
+              customColor2: merchants.customColor2,
+              customColor3: merchants.customColor3,
+              disabled: merchants.disabled,
+              subscriptionTier: merchants.subscriptionTier,
+              defaultGameId: merchants.defaultGameId,
+            })
+            .from(merchants)
+            .where(eq(merchants.slug, slug))
+            .limit(1),
+          activeGamesWithPrizes(db, merchantId, gameId),
+          db
+            .select({ type: ctas.type, weight: ctas.weight, config: ctas.config })
+            .from(ctas)
+            .where(and(eq(ctas.merchantId, merchantId), eq(ctas.enabled, true))),
+          monthlyPlays(db, merchantId),
+        ]),
+        getTierLimits(db),
+      ])
 
     if (merchant.length === 0) {
       return c.json(
@@ -46,8 +129,7 @@ playRouter.get('/:slug', async (c) => {
       }, 403)
     }
 
-    // Get active game with prizes
-    const activeGame = await resolveActiveGame(db, merchantData, c.req.query('game'))
+    const activeGame = pickGame(candidates, merchantData.defaultGameId, gameId)
 
     if (!activeGame) {
       return c.json(
@@ -56,31 +138,15 @@ playRouter.get('/:slug', async (c) => {
       )
     }
 
-    // Get enabled CTAs for this merchant (needed for config and replay logic)
-    const enabledCtas = await db
-      .select()
-      .from(ctas)
-      .where(and(eq(ctas.merchantId, merchantData.id), eq(ctas.enabled, true)))
-
     const gameBranding = activeGame.branding as Record<string, unknown> | null
 
-    // Check monthly limit for the merchant
-    const tierLimits = await getTierLimits(db)
-    const tier = merchantData.subscriptionTier as keyof typeof tierLimits
-    const monthlyLimit = (tierLimits[tier] as Record<string, unknown>)?.monthlyPlays as number ?? 200
-    let monthlyLimitReached = false
-    if (monthlyLimit !== Infinity) {
-      const monthStart = new Date()
-      monthStart.setUTCDate(1)
-      monthStart.setUTCHours(0, 0, 0, 0)
-      const monthlyPlaysResult = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(gamePlays)
-        .where(and(eq(gamePlays.merchantId, merchantData.id), gte(gamePlays.playedAt, monthStart)))
-      monthlyLimitReached = (monthlyPlaysResult[0]?.count ?? 0) >= monthlyLimit
-    }
+    const monthlyLimitReached =
+      (monthlyPlaysResult[0]?.count ?? 0) >=
+      getMonthlyLimit(tierLimits, merchantData.subscriptionTier)
 
-    c.header('Cache-Control', 'public, max-age=60, s-maxage=300')
+    // Short on purpose: it only absorbs reloads. A merchant who pauses or edits
+    // a game expects customers to see it right away.
+    c.header('Cache-Control', 'public, max-age=10')
 
     return c.json({
       success: true,
@@ -120,9 +186,9 @@ playRouter.get('/:slug', async (c) => {
         ctaMode: merchantData.ctaMode || 'one_and_done',
         atmosphere: merchantData.atmosphere || 'joyful',
         customColors: (merchantData.atmosphere === 'custom') ? {
-          c1: (merchantData as Record<string, unknown>).customColor1 as string || '#6366f1',
-          c2: (merchantData as Record<string, unknown>).customColor2 as string || '#ec4899',
-          c3: (merchantData as Record<string, unknown>).customColor3 as string || '#f59e0b',
+          c1: merchantData.customColor1 || '#6366f1',
+          c2: merchantData.customColor2 || '#ec4899',
+          c3: merchantData.customColor3 || '#f59e0b',
         } : undefined,
         minActionsRequired: 1,
       },
@@ -150,12 +216,26 @@ playRouter.get('/:slug/state', async (c) => {
       )
     }
 
-    // Look up merchant by slug
-    const merchantResult = await db
-      .select()
-      .from(merchants)
-      .where(eq(merchants.slug, slug))
-      .limit(1)
+    const merchantId = merchantIdBySlug(slug)
+    const gameId = c.req.query('game')
+
+    const [merchantResult, candidates, playerResult, enabledCtas] = await db.batch([
+      db
+        .select({
+          id: merchants.id,
+          defaultGameId: merchants.defaultGameId,
+          cooldownHours: merchants.cooldownHours,
+          winPeriodDays: merchants.winPeriodDays,
+          maxWinsPerPeriod: merchants.maxWinsPerPeriod,
+          ctaMode: merchants.ctaMode,
+        })
+        .from(merchants)
+        .where(eq(merchants.slug, slug))
+        .limit(1),
+      activeGames(db, merchantId, gameId),
+      playerByFingerprint(db, merchantId, fingerprintId),
+      enabledCtaTypes(db, merchantId),
+    ])
 
     if (merchantResult.length === 0) {
       return c.json(
@@ -166,8 +246,7 @@ playRouter.get('/:slug/state', async (c) => {
 
     const merchantData = merchantResult[0]!
 
-    // Get active game
-    const activeGame = await resolveActiveGame(db, merchantData, c.req.query('game'))
+    const activeGame = pickGame(candidates, merchantData.defaultGameId, gameId)
 
     if (!activeGame) {
       return c.json(
@@ -176,28 +255,7 @@ playRouter.get('/:slug/state', async (c) => {
       )
     }
 
-    // Identify player by fingerprintId only.
-    // hardwareId is recorded for fraud analytics but NOT used to match players:
-    // it is built from coarse signals (screen, GPU, CPU, RAM, timezone, platform)
-    // that are identical across all phones of the same model in the same region,
-    // so matching on it falsely flagged brand-new phones as "already played".
-    const playerResult = await db
-      .select()
-      .from(players)
-      .where(
-        and(
-          eq(players.merchantId, merchantData.id),
-          eq(players.fingerprintId, fingerprintId),
-        ),
-      )
-      .limit(1)
-
-    // Get enabled CTAs for this merchant (for replay logic)
-    const enabledCtasForState = await db
-      .select()
-      .from(ctas)
-      .where(and(eq(ctas.merchantId, merchantData.id), eq(ctas.enabled, true)))
-    const totalCtaTypes = enabledCtasForState.map((ct) => ct.type)
+    const totalCtaTypes = enabledCtas.map((ct) => ct.type)
 
     if (playerResult.length === 0) {
       const maxPlaysPerDay = activeGame.frequencyLimit?.maxPlaysPerDay ?? 1
@@ -223,38 +281,61 @@ playRouter.get('/:slug/state', async (c) => {
     const cooldownMs = cooldownHours * 60 * 60 * 1000
     const cooldownStart = new Date(Date.now() - cooldownMs)
 
-    // Query plays within cooldown period (replaces "today" check)
-    const recentPlays = await db
-      .select()
-      .from(gamePlays)
-      .where(
-        and(
-          eq(gamePlays.gameId, activeGame.id),
-          eq(gamePlays.playerId, playerData.id),
-          gte(gamePlays.playedAt, cooldownStart),
-        ),
-      )
-
-    // Also query ALL plays ever to get every action ever completed
-    const allPlays = await db
-      .select({ completedActions: gamePlays.completedActions })
-      .from(gamePlays)
-      .where(eq(gamePlays.playerId, playerData.id))
-
-    // Check max wins per period
     const winPeriodDays = merchantData.winPeriodDays || 7
     const winPeriodStart = new Date(Date.now() - winPeriodDays * 24 * 60 * 60 * 1000)
-    const winsInPeriodResult = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(gamePlays)
-      .where(
-        and(
-          eq(gamePlays.playerId, playerData.id),
-          eq(gamePlays.merchantId, merchantData.id),
-          eq(gamePlays.result, 'win'),
-          gte(gamePlays.playedAt, winPeriodStart),
+
+    const [recentPlays, allPlays, winsInPeriodResult, couponResult] = await db.batch([
+      // Plays within the cooldown period (replaces "today" check)
+      db
+        .select({
+          result: gamePlays.result,
+          prizeId: gamePlays.prizeId,
+          completedActions: gamePlays.completedActions,
+          playedAt: gamePlays.playedAt,
+        })
+        .from(gamePlays)
+        .where(
+          and(
+            eq(gamePlays.gameId, activeGame.id),
+            eq(gamePlays.playerId, playerData.id),
+            gte(gamePlays.playedAt, cooldownStart),
+          ),
         ),
-      )
+      // ALL plays ever, to get every action ever completed
+      db
+        .select({ completedActions: gamePlays.completedActions })
+        .from(gamePlays)
+        .where(eq(gamePlays.playerId, playerData.id)),
+      // Max wins per period
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(gamePlays)
+        .where(
+          and(
+            eq(gamePlays.playerId, playerData.id),
+            eq(gamePlays.merchantId, merchantData.id),
+            eq(gamePlays.result, 'win'),
+            gte(gamePlays.playedAt, winPeriodStart),
+          ),
+        ),
+      // Coupon of the current period, shown when the last play is a win
+      db
+        .select({
+          code: coupons.code,
+          validFrom: coupons.validFrom,
+          validUntil: coupons.validUntil,
+          redemptionConditions: coupons.redemptionConditions,
+        })
+        .from(coupons)
+        .where(
+          and(
+            eq(coupons.playerId, playerData.id),
+            eq(coupons.gameId, activeGame.id),
+            gte(coupons.createdAt, cooldownStart),
+          ),
+        )
+        .limit(1),
+    ])
     const winsInPeriod = winsInPeriodResult[0]?.count ?? 0
     const maxWinsReached = winsInPeriod >= (merchantData.maxWinsPerPeriod || 5)
 
@@ -323,18 +404,6 @@ playRouter.get('/:slug/state', async (c) => {
       lastPlayResult = lastPlay.result
 
       if (lastPlayResult === 'win' && lastPlay.prizeId) {
-        const couponResult = await db
-          .select()
-          .from(coupons)
-          .where(
-            and(
-              eq(coupons.playerId, playerData.id),
-              eq(coupons.gameId, activeGame.id),
-              gte(coupons.createdAt, cooldownStart),
-            ),
-          )
-          .limit(1)
-
         if (couponResult.length > 0) {
           const couponData = couponResult[0]!
           lastCoupon = {
@@ -381,12 +450,38 @@ playRouter.post('/:slug/spin', async (c) => {
     const db = c.get('db')
     const slug = c.req.param('slug')
 
-    // Step a: Look up merchant by slug
-    const merchantResult = await db
-      .select()
-      .from(merchants)
-      .where(eq(merchants.slug, slug))
-      .limit(1)
+    const merchantId = merchantIdBySlug(slug)
+    const gameId = c.req.query('game')
+
+    // A malformed body is only reported after the merchant, limit and game checks
+    const body = await c.req
+      .json<{ fingerprintId: string; hardwareId?: string; completedActions: string[] }>()
+      .catch(() => null)
+
+    // Step a: Read everything that only depends on the request
+    const [
+      [merchantResult, monthlyPlaysResult, candidates, player, enabledCtas],
+      dynamicTierLimits,
+    ] = await Promise.all([
+      db.batch([
+        db
+          .select({
+            id: merchants.id,
+            subscriptionTier: merchants.subscriptionTier,
+            defaultGameId: merchants.defaultGameId,
+            cooldownHours: merchants.cooldownHours,
+            ctaMode: merchants.ctaMode,
+          })
+          .from(merchants)
+          .where(eq(merchants.slug, slug))
+          .limit(1),
+        monthlyPlays(db, merchantId),
+        activeGamesWithPrizes(db, merchantId, gameId),
+        playerByFingerprint(db, merchantId, body?.fingerprintId ?? ''),
+        enabledCtaTypes(db, merchantId),
+      ]),
+      getTierLimits(db),
+    ])
 
     if (merchantResult.length === 0) {
       return c.json(
@@ -398,25 +493,10 @@ playRouter.post('/:slug/spin', async (c) => {
     const merchantData = merchantResult[0]!
 
     // Freemium limit check: count plays this month for the merchant
-    const dynamicTierLimits = await getTierLimits(db)
-    const tier = merchantData.subscriptionTier as keyof typeof dynamicTierLimits
-    const monthlyLimit = dynamicTierLimits[tier]?.monthlyPlays ?? 200
+    const tier = merchantData.subscriptionTier
+    const monthlyLimit = getMonthlyLimit(dynamicTierLimits, tier)
 
     if (monthlyLimit !== Number.POSITIVE_INFINITY) {
-      const monthStart = new Date()
-      monthStart.setUTCDate(1)
-      monthStart.setUTCHours(0, 0, 0, 0)
-
-      const monthlyPlaysResult = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(gamePlays)
-        .where(
-          and(
-            eq(gamePlays.merchantId, merchantData.id),
-            gte(gamePlays.playedAt, monthStart),
-          ),
-        )
-
       const playsThisMonth = monthlyPlaysResult[0]?.count ?? 0
 
       if (playsThisMonth >= monthlyLimit) {
@@ -439,7 +519,7 @@ playRouter.post('/:slug/spin', async (c) => {
     }
 
     // Step b: Get active game with prizes
-    const activeGame = await resolveActiveGame(db, merchantData, c.req.query('game'))
+    const activeGame = pickGame(candidates, merchantData.defaultGameId, gameId)
 
     if (!activeGame) {
       return c.json(
@@ -448,14 +528,10 @@ playRouter.post('/:slug/spin', async (c) => {
       )
     }
 
-    const body = await c.req.json<{
-      fingerprintId: string
-      hardwareId?: string
-      completedActions: string[]
-    }>()
+    if (body === null) throw new Error('Invalid JSON body')
 
     // Validate at least one action completed
-    if (!body.completedActions || body.completedActions.length === 0) {
+    if (!isActionList(body.completedActions)) {
       return c.json(
         {
           success: false,
@@ -475,43 +551,6 @@ playRouter.post('/:slug/spin', async (c) => {
       )
     }
 
-    // Step c: Find or create player by fingerprintId.
-    // hardwareId is stored for fraud analytics but not used as a match key —
-    // it collides across all phones of the same model + region.
-    const player = await db
-      .select()
-      .from(players)
-      .where(
-        and(
-          eq(players.merchantId, merchantData.id),
-          eq(players.fingerprintId, body.fingerprintId),
-        ),
-      )
-      .limit(1)
-
-    let playerId: string
-
-    if (player.length === 0) {
-      const newPlayer = await db
-        .insert(players)
-        .values({
-          merchantId: merchantData.id,
-          fingerprintId: body.fingerprintId,
-          hardwareId: body.hardwareId,
-        })
-        .returning()
-      playerId = newPlayer[0]!.id
-    } else {
-      playerId = player[0]!.id
-      // Update lastSeenAt and hardwareId if provided
-      const updateSet: Record<string, unknown> = { lastSeenAt: new Date() }
-      if (body.hardwareId) updateSet.hardwareId = body.hardwareId
-      await db
-        .update(players)
-        .set(updateSet)
-        .where(eq(players.id, playerId))
-    }
-
     // Step d: Check frequency limits — new replay logic
     // Skips cooldowns, so it must never be enabled on the live API
     const isTestMode =
@@ -520,33 +559,60 @@ playRouter.post('/:slug/spin', async (c) => {
     const cooldownMs = cooldownHours * 60 * 60 * 1000
     const cooldownStart = new Date(Date.now() - cooldownMs)
 
-    // Get recent plays in cooldown period
-    const recentPlays = await db
-      .select()
-      .from(gamePlays)
-      .where(
-        and(
-          eq(gamePlays.gameId, activeGame.id),
-          eq(gamePlays.playerId, playerId),
-          gte(gamePlays.playedAt, cooldownStart),
+    const todayStart = new Date()
+    todayStart.setUTCHours(0, 0, 0, 0)
+
+    // Create the player on their first play, otherwise refresh lastSeenAt (and
+    // hardwareId if provided)
+    const playerId = player[0]?.id ?? crypto.randomUUID()
+    const savePlayer = player[0]
+      ? db
+          .update(players)
+          .set({ lastSeenAt: new Date(), ...(body.hardwareId && { hardwareId: body.hardwareId }) })
+          .where(eq(players.id, playerId))
+      : db.insert(players).values({
+          id: playerId,
+          merchantId: merchantData.id,
+          fingerprintId: body.fingerprintId,
+          hardwareId: body.hardwareId,
+        })
+
+    const [, recentPlays, allPlaysForActions, todayWinsPerPrize] = await db.batch([
+      savePlayer,
+      // Recent plays in cooldown period
+      db
+        .select({ result: gamePlays.result })
+        .from(gamePlays)
+        .where(
+          and(
+            eq(gamePlays.gameId, activeGame.id),
+            eq(gamePlays.playerId, playerId),
+            gte(gamePlays.playedAt, cooldownStart),
+          ),
         ),
-      )
+      // ALL actions ever completed by this player
+      db
+        .select({ completedActions: gamePlays.completedActions })
+        .from(gamePlays)
+        .where(eq(gamePlays.playerId, playerId)),
+      // Today's wins per prize, for the game engine
+      db
+        .select({ prizeId: gamePlays.prizeId, count: sql<number>`count(*)::int` })
+        .from(gamePlays)
+        .where(
+          and(
+            eq(gamePlays.gameId, activeGame.id),
+            eq(gamePlays.result, 'win'),
+            gte(gamePlays.playedAt, todayStart),
+          ),
+        )
+        .groupBy(gamePlays.prizeId),
+    ])
 
     // Check if player has already WON in the cooldown period
     const hasWonInCooldown = recentPlays.some((p) => p.result === 'win')
 
-    // Get enabled CTAs to check if there are still uncompleted ones
-    const enabledCtasForSpin = await db
-      .select()
-      .from(ctas)
-      .where(and(eq(ctas.merchantId, merchantData.id), eq(ctas.enabled, true)))
-    const totalCtaTypes = enabledCtasForSpin.map((ct) => ct.type)
-
-    // Get ALL actions ever completed by this player
-    const allPlaysForActions = await db
-      .select({ completedActions: gamePlays.completedActions })
-      .from(gamePlays)
-      .where(eq(gamePlays.playerId, playerId))
+    const totalCtaTypes = enabledCtas.map((ct) => ct.type)
 
     const completedActionsEver: string[] = []
     for (const play of allPlaysForActions) {
@@ -599,25 +665,7 @@ playRouter.post('/:slug/spin', async (c) => {
       }
     }
 
-    const todayStart = new Date()
-    todayStart.setUTCHours(0, 0, 0, 0)
-
-    // Step e: Count today's wins per prize for game engine
-    const todayWinsPerPrize = await db
-      .select({
-        prizeId: gamePlays.prizeId,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(gamePlays)
-      .where(
-        and(
-          eq(gamePlays.gameId, activeGame.id),
-          eq(gamePlays.result, 'win'),
-          gte(gamePlays.playedAt, todayStart),
-        ),
-      )
-      .groupBy(gamePlays.prizeId)
-
+    // Step e: Today's wins per prize
     const todayWonMap = new Map<string, number>()
     for (const row of todayWinsPerPrize) {
       if (row.prizeId) {
@@ -780,12 +828,14 @@ playRouter.post('/:slug/register', async (c) => {
       )
     }
 
-    // Look up merchant by slug
-    const merchantResult = await db
-      .select()
-      .from(merchants)
-      .where(eq(merchants.slug, slug))
-      .limit(1)
+    const [merchantResult, playerResult] = await db.batch([
+      db
+        .select({ id: merchants.id, name: merchants.name })
+        .from(merchants)
+        .where(eq(merchants.slug, slug))
+        .limit(1),
+      playerByFingerprint(db, merchantIdBySlug(slug), body.fingerprintId),
+    ])
 
     if (merchantResult.length === 0) {
       return c.json(
@@ -795,18 +845,6 @@ playRouter.post('/:slug/register', async (c) => {
     }
 
     const merchantData = merchantResult[0]!
-
-    // Find player by fingerprintId only (hardwareId is too generic to match on)
-    const playerResult = await db
-      .select()
-      .from(players)
-      .where(
-        and(
-          eq(players.merchantId, merchantData.id),
-          eq(players.fingerprintId, body.fingerprintId),
-        ),
-      )
-      .limit(1)
 
     if (playerResult.length === 0) {
       // A winner whose fingerprint changed between /spin and /register lands
@@ -820,36 +858,32 @@ playRouter.post('/:slug/register', async (c) => {
 
     const playerData = playerResult[0]!
 
-    // Update player name + email up front so even if coupon creation hits a
-    // problem below, the player record is correctly identified.
-    await db
-      .update(players)
-      .set({ name: body.name, email: body.email, lastSeenAt: new Date() })
-      .where(eq(players.id, playerData.id))
-
     // ── Coupon (created lazily, only when the player actually registers) ──
-    // 1. Find the player's most recent winning play.
+    // 1. Find the player's most recent winning play, with its prize.
     // 2. If a coupon already exists newer than that play, reuse it (idempotent
     //    on re-submits / repeated registrations).
-    // 3. Otherwise look up the prize and mint a fresh coupon.
-    const recentWin = await db
-      .select()
-      .from(gamePlays)
-      .where(
-        and(
-          eq(gamePlays.playerId, playerData.id),
-          eq(gamePlays.result, 'win'),
-        ),
-      )
-      .orderBy(sql`${gamePlays.playedAt} DESC`)
-      .limit(1)
-
-    const existingCoupon = await db
-      .select()
-      .from(coupons)
-      .where(eq(coupons.playerId, playerData.id))
-      .orderBy(sql`${coupons.createdAt} DESC`)
-      .limit(1)
+    // 3. Otherwise mint a fresh coupon.
+    const [, recentWin, existingCoupon] = await db.batch([
+      // Saved before the coupon is minted, so even if that hits a problem the
+      // player record is correctly identified.
+      db
+        .update(players)
+        .set({ name: body.name, email: body.email, lastSeenAt: new Date() })
+        .where(eq(players.id, playerData.id)),
+      db
+        .select({ gameId: gamePlays.gameId, playedAt: gamePlays.playedAt, prize: prizes })
+        .from(gamePlays)
+        .leftJoin(prizes, eq(gamePlays.prizeId, prizes.id))
+        .where(and(eq(gamePlays.playerId, playerData.id), eq(gamePlays.result, 'win')))
+        .orderBy(desc(gamePlays.playedAt))
+        .limit(1),
+      db
+        .select()
+        .from(coupons)
+        .where(eq(coupons.playerId, playerData.id))
+        .orderBy(desc(coupons.createdAt))
+        .limit(1),
+    ])
 
     let couponRow: typeof existingCoupon[number] | null = null
 
@@ -861,40 +895,31 @@ playRouter.post('/:slug/register', async (c) => {
         existingCoupon[0]!.createdAt.getTime() >= winPlay.playedAt.getTime()
       ) {
         couponRow = existingCoupon[0]!
-      } else if (winPlay.prizeId) {
+      } else if (winPlay.prize) {
         // No coupon yet for this win — mint one now.
-        const prizeRow = await db
-          .select()
-          .from(prizes)
-          .where(eq(prizes.id, winPlay.prizeId))
-          .limit(1)
+        const prize = winPlay.prize
+        const { validFrom, validUntil } = calculateCouponDates(
+          prize.couponActivationDelayHours,
+          prize.couponValidityDays,
+        )
 
-        if (prizeRow.length > 0) {
-          const prize = prizeRow[0]!
-          const couponCode = generateCouponCode()
-          const { validFrom, validUntil } = calculateCouponDates(
-            prize.couponActivationDelayHours,
-            prize.couponValidityDays,
-          )
+        const inserted = await db
+          .insert(coupons)
+          .values({
+            merchantId: merchantData.id,
+            gameId: winPlay.gameId,
+            prizeId: prize.id,
+            playerId: playerData.id,
+            code: generateCouponCode(),
+            prizeName: prize.name,
+            prizeDescription: prize.description,
+            redemptionConditions: (prize.redemptionConditions as string[] | null) ?? [],
+            validFrom,
+            validUntil,
+          })
+          .returning()
 
-          const inserted = await db
-            .insert(coupons)
-            .values({
-              merchantId: merchantData.id,
-              gameId: winPlay.gameId,
-              prizeId: prize.id,
-              playerId: playerData.id,
-              code: couponCode,
-              prizeName: prize.name,
-              prizeDescription: prize.description,
-              redemptionConditions: (prize.redemptionConditions as string[] | null) ?? [],
-              validFrom,
-              validUntil,
-            })
-            .returning()
-
-          couponRow = inserted[0] ?? null
-        }
+        couponRow = inserted[0] ?? null
       }
     }
 

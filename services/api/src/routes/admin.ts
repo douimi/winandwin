@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
-import { and, count, desc, eq, gte, ilike, isNotNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { merchants, games, gamePlays, players, coupons, ctas, users, platformSettings, prizes } from '@winandwin/db/schema'
 import { TIER_LIMITS } from '@winandwin/shared/constants'
+import { startOfMonth } from '../lib/tier-limits'
 import type { AppEnv } from '../types'
 
 export const adminRouter = new Hono<AppEnv>()
@@ -11,6 +12,10 @@ export const adminRouter = new Hono<AppEnv>()
 // spun once and closed the tab — we hide them from the admin views too so
 // the "Players (N)" counter and preview table reflect real customers.
 const identifiedPlayerFilter = or(isNotNull(players.name), isNotNull(players.email))!
+
+function countIf(condition: SQL) {
+  return sql<number>`(count(*) filter (where ${condition}))::int`
+}
 
 // Helper: get tier limits from DB, falling back to hardcoded defaults
 // biome-ignore lint/suspicious/noExplicitAny: db type is complex
@@ -50,104 +55,81 @@ adminRouter.get('/stats', async (c) => {
     const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
     const oneMonthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
 
+    // Limited before the join: only 10 merchant names are looked up
+    const recentPlays = db
+      .select()
+      .from(gamePlays)
+      .orderBy(desc(gamePlays.playedAt))
+      .limit(10)
+      .as('recent_plays')
+
     const [
-      totalMerchantsResult,
-      totalPlayersResult,
-      gamesTodayResult,
-      gamesWeekResult,
-      gamesMonthResult,
-      totalCouponsResult,
-      redeemedCouponsResult,
-      newMerchantsWeekResult,
-      disabledMerchantsResult,
+      merchantCounts,
+      playerCounts,
+      playCounts,
+      couponCounts,
       topMerchantsResult,
       recentPlaysResult,
-    ] = await Promise.all([
-      // Total merchants
-      db.select({ count: sql<number>`count(*)::int` }).from(merchants),
-      // Total players
-      db.select({ count: sql<number>`count(*)::int` }).from(players),
-      // Games today
+    ] = await db.batch([
       db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(gamePlays)
-        .where(gte(gamePlays.playedAt, todayStart)),
-      // Games this week
+        .select({
+          total: sql<number>`count(*)::int`,
+          newThisWeek: countIf(gte(merchants.createdAt, oneWeekAgo)),
+          disabled: countIf(eq(merchants.disabled, true)),
+        })
+        .from(merchants),
+      db.select({ total: sql<number>`count(*)::int` }).from(players),
       db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(gamePlays)
-        .where(gte(gamePlays.playedAt, oneWeekAgo)),
-      // Games this month
-      db
-        .select({ count: sql<number>`count(*)::int` })
+        .select({
+          today: countIf(gte(gamePlays.playedAt, todayStart)),
+          week: countIf(gte(gamePlays.playedAt, oneWeekAgo)),
+          month: sql<number>`count(*)::int`,
+        })
         .from(gamePlays)
         .where(gte(gamePlays.playedAt, oneMonthAgo)),
-      // Total coupons generated
-      db.select({ count: sql<number>`count(*)::int` }).from(coupons),
-      // Total coupons redeemed
       db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(coupons)
-        .where(eq(coupons.status, 'redeemed')),
-      // New merchants this week
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(merchants)
-        .where(gte(merchants.createdAt, oneWeekAgo)),
-      // Disabled merchants
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(merchants)
-        .where(eq(merchants.disabled, true)),
+        .select({
+          total: sql<number>`count(*)::int`,
+          redeemed: countIf(eq(coupons.status, 'redeemed')),
+        })
+        .from(coupons),
       // Top 5 merchants by plays this week
       db
         .select({
           merchantId: gamePlays.merchantId,
+          name: merchants.name,
           plays: sql<number>`count(*)::int`,
         })
         .from(gamePlays)
+        .leftJoin(merchants, eq(gamePlays.merchantId, merchants.id))
         .where(gte(gamePlays.playedAt, oneWeekAgo))
-        .groupBy(gamePlays.merchantId)
+        .groupBy(gamePlays.merchantId, merchants.name)
         .orderBy(desc(sql`count(*)`))
         .limit(5),
       // Recent 10 game plays across all merchants
       db
         .select({
-          id: gamePlays.id,
-          merchantId: gamePlays.merchantId,
-          result: gamePlays.result,
-          playedAt: gamePlays.playedAt,
+          id: recentPlays.id,
+          merchantId: recentPlays.merchantId,
+          merchantName: merchants.name,
+          result: recentPlays.result,
+          playedAt: recentPlays.playedAt,
         })
-        .from(gamePlays)
-        .orderBy(desc(gamePlays.playedAt))
-        .limit(10),
+        .from(recentPlays)
+        .leftJoin(merchants, eq(recentPlays.merchantId, merchants.id))
+        .orderBy(desc(recentPlays.playedAt)),
     ])
-
-    // Fetch merchant names for top merchants and recent plays
-    const allMerchantIds = new Set<string>()
-    for (const r of topMerchantsResult) allMerchantIds.add(r.merchantId)
-    for (const r of recentPlaysResult) allMerchantIds.add(r.merchantId)
-
-    let nameMap = new Map<string, string>()
-    if (allMerchantIds.size > 0) {
-      const ids = [...allMerchantIds]
-      const merchantRows = await db
-        .select({ id: merchants.id, name: merchants.name })
-        .from(merchants)
-        .where(sql`${merchants.id} IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`)
-      nameMap = new Map(merchantRows.map((m) => [m.id, m.name]))
-    }
 
     const topMerchants = topMerchantsResult.map((r) => ({
       id: r.merchantId,
-      name: nameMap.get(r.merchantId) ?? 'Unknown',
+      name: r.name ?? 'Unknown',
       plays: r.plays,
     }))
 
     const recentActivity = recentPlaysResult.map((r) => ({
       id: r.id,
       merchantId: r.merchantId,
-      merchantName: nameMap.get(r.merchantId) ?? 'Unknown',
+      merchantName: r.merchantName ?? 'Unknown',
       result: r.result,
       playedAt: r.playedAt.toISOString(),
     }))
@@ -155,16 +137,16 @@ adminRouter.get('/stats', async (c) => {
     return c.json({
       success: true,
       data: {
-        totalMerchants: totalMerchantsResult[0]?.count ?? 0,
-        totalPlayers: totalPlayersResult[0]?.count ?? 0,
-        gamesPlayedToday: gamesTodayResult[0]?.count ?? 0,
-        gamesPlayedThisWeek: gamesWeekResult[0]?.count ?? 0,
-        gamesPlayedThisMonth: gamesMonthResult[0]?.count ?? 0,
-        totalCouponsGenerated: totalCouponsResult[0]?.count ?? 0,
-        totalCouponsRedeemed: redeemedCouponsResult[0]?.count ?? 0,
+        totalMerchants: merchantCounts[0]?.total ?? 0,
+        totalPlayers: playerCounts[0]?.total ?? 0,
+        gamesPlayedToday: playCounts[0]?.today ?? 0,
+        gamesPlayedThisWeek: playCounts[0]?.week ?? 0,
+        gamesPlayedThisMonth: playCounts[0]?.month ?? 0,
+        totalCouponsGenerated: couponCounts[0]?.total ?? 0,
+        totalCouponsRedeemed: couponCounts[0]?.redeemed ?? 0,
         revenue: 0,
-        newMerchantsThisWeek: newMerchantsWeekResult[0]?.count ?? 0,
-        disabledMerchants: disabledMerchantsResult[0]?.count ?? 0,
+        newMerchantsThisWeek: merchantCounts[0]?.newThisWeek ?? 0,
+        disabledMerchants: merchantCounts[0]?.disabled ?? 0,
         topMerchants,
         recentActivity,
       },
@@ -186,63 +168,49 @@ adminRouter.get('/merchants', async (c) => {
     const db = c.get('db')
     const search = c.req.query('search') ?? ''
 
-    // Get all merchants
-    let merchantList
-    if (search) {
-      merchantList = await db
-        .select()
-        .from(merchants)
-        .where(ilike(merchants.name, `%${search}%`))
-        .orderBy(desc(merchants.createdAt))
-    } else {
-      merchantList = await db
-        .select()
-        .from(merchants)
-        .orderBy(desc(merchants.createdAt))
-    }
-
-    // Get tier limits from DB
-    const tierLimits = await getDbTierLimits(db)
-
-    // Get monthly play counts and player counts for each merchant
-    const monthStart = new Date()
-    monthStart.setUTCDate(1)
-    monthStart.setUTCHours(0, 0, 0, 0)
-
-    const [monthlyPlayCounts, playerCounts, totalPlayCounts] = await Promise.all([
-      db
-        .select({
-          merchantId: gamePlays.merchantId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(gamePlays)
-        .where(gte(gamePlays.playedAt, monthStart))
-        .groupBy(gamePlays.merchantId),
-      db
-        .select({
-          merchantId: players.merchantId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(players)
-        .groupBy(players.merchantId),
-      db
-        .select({
-          merchantId: gamePlays.merchantId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(gamePlays)
-        .groupBy(gamePlays.merchantId),
+    const [[merchantList, playCounts, playerCounts], tierLimits] = await Promise.all([
+      db.batch([
+        db
+          .select({
+            id: merchants.id,
+            name: merchants.name,
+            slug: merchants.slug,
+            email: merchants.email,
+            category: merchants.category,
+            subscriptionTier: merchants.subscriptionTier,
+            disabled: merchants.disabled,
+            createdAt: merchants.createdAt,
+          })
+          .from(merchants)
+          .where(search ? ilike(merchants.name, `%${search}%`) : undefined)
+          .orderBy(desc(merchants.createdAt)),
+        db
+          .select({
+            merchantId: gamePlays.merchantId,
+            total: sql<number>`count(*)::int`,
+            thisMonth: countIf(gte(gamePlays.playedAt, startOfMonth())),
+          })
+          .from(gamePlays)
+          .groupBy(gamePlays.merchantId),
+        db
+          .select({
+            merchantId: players.merchantId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(players)
+          .groupBy(players.merchantId),
+      ]),
+      getDbTierLimits(db),
     ])
 
-    const monthlyPlaysMap = new Map(monthlyPlayCounts.map((r) => [r.merchantId, r.count]))
+    const playsMap = new Map(playCounts.map((r) => [r.merchantId, r]))
     const playersMap = new Map(playerCounts.map((r) => [r.merchantId, r.count]))
-    const totalPlaysMap = new Map(totalPlayCounts.map((r) => [r.merchantId, r.count]))
 
     const data = merchantList.map((m) => {
       const tier = m.subscriptionTier as string
       const tierConfig = tierLimits[tier] as { monthlyPlays: number } | undefined
       const monthlyLimit = tierConfig?.monthlyPlays ?? 200
-      const playsThisMonth = monthlyPlaysMap.get(m.id) ?? 0
+      const playsThisMonth = playsMap.get(m.id)?.thisMonth ?? 0
 
       return {
         id: m.id,
@@ -253,7 +221,7 @@ adminRouter.get('/merchants', async (c) => {
         subscriptionTier: m.subscriptionTier,
         disabled: m.disabled,
         totalPlayers: playersMap.get(m.id) ?? 0,
-        totalGamesPlayed: totalPlaysMap.get(m.id) ?? 0,
+        totalGamesPlayed: playsMap.get(m.id)?.total ?? 0,
         playsThisMonth,
         monthlyLimit: monthlyLimit >= 999999 ? null : monthlyLimit,
         createdAt: m.createdAt.toISOString(),
@@ -278,11 +246,62 @@ adminRouter.get('/merchants/:id', async (c) => {
     const db = c.get('db')
     const id = c.req.param('id')
 
-    const merchantResult = await db
-      .select()
-      .from(merchants)
-      .where(eq(merchants.id, id))
-      .limit(1)
+    const [
+      [
+        merchantResult,
+        playsThisMonthResult,
+        merchantGames,
+        merchantCoupons,
+        playerCountResult,
+        merchantCtas,
+        recentPlayersResult,
+        gamePlayCounts,
+      ],
+      tierLimits,
+    ] = await Promise.all([
+      db.batch([
+        db.select().from(merchants).where(eq(merchants.id, id)).limit(1),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(gamePlays)
+          .where(and(eq(gamePlays.merchantId, id), gte(gamePlays.playedAt, startOfMonth()))),
+        db
+          .select()
+          .from(games)
+          .where(eq(games.merchantId, id))
+          .orderBy(desc(games.createdAt)),
+        db
+          .select()
+          .from(coupons)
+          .where(eq(coupons.merchantId, id))
+          .orderBy(desc(coupons.createdAt))
+          .limit(50),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(players)
+          .where(and(eq(players.merchantId, id), identifiedPlayerFilter)),
+        db
+          .select()
+          .from(ctas)
+          .where(eq(ctas.merchantId, id)),
+        db
+          .select()
+          .from(players)
+          .where(and(eq(players.merchantId, id), identifiedPlayerFilter))
+          .orderBy(desc(players.lastSeenAt))
+          .limit(20),
+        // Play counts per game
+        db
+          .select({
+            gameId: gamePlays.gameId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(gamePlays)
+          .where(eq(gamePlays.merchantId, id))
+          .groupBy(gamePlays.gameId),
+      ]),
+      getDbTierLimits(db),
+    ])
 
     if (merchantResult.length === 0) {
       return c.json(
@@ -293,64 +312,9 @@ adminRouter.get('/merchants/:id', async (c) => {
 
     const merchant = merchantResult[0]!
 
-    // Get tier limits from DB
-    const tierLimits = await getDbTierLimits(db)
     const tier = merchant.subscriptionTier as string
     const tierConfig = tierLimits[tier] as { monthlyPlays: number } | undefined
     const monthlyLimit = tierConfig?.monthlyPlays ?? 200
-
-    const monthStart = new Date()
-    monthStart.setUTCDate(1)
-    monthStart.setUTCHours(0, 0, 0, 0)
-
-    const [
-      playsThisMonthResult,
-      merchantGames,
-      merchantCoupons,
-      playerCountResult,
-      merchantCtas,
-      recentPlayersResult,
-    ] = await Promise.all([
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(gamePlays)
-        .where(and(eq(gamePlays.merchantId, id), gte(gamePlays.playedAt, monthStart))),
-      db
-        .select()
-        .from(games)
-        .where(eq(games.merchantId, id))
-        .orderBy(desc(games.createdAt)),
-      db
-        .select()
-        .from(coupons)
-        .where(eq(coupons.merchantId, id))
-        .orderBy(desc(coupons.createdAt))
-        .limit(50),
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(players)
-        .where(and(eq(players.merchantId, id), identifiedPlayerFilter)),
-      db
-        .select()
-        .from(ctas)
-        .where(eq(ctas.merchantId, id)),
-      db
-        .select()
-        .from(players)
-        .where(and(eq(players.merchantId, id), identifiedPlayerFilter))
-        .orderBy(desc(players.lastSeenAt))
-        .limit(20),
-    ])
-
-    // Get play counts per game
-    const gamePlayCounts = await db
-      .select({
-        gameId: gamePlays.gameId,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(gamePlays)
-      .where(eq(gamePlays.merchantId, id))
-      .groupBy(gamePlays.gameId)
 
     const gamePlayMap = new Map(gamePlayCounts.map((r) => [r.gameId, r.count]))
 
@@ -478,16 +442,12 @@ adminRouter.post('/merchants/:id/reset-plays', async (c) => {
       )
     }
 
-    const monthStart = new Date()
-    monthStart.setUTCDate(1)
-    monthStart.setUTCHours(0, 0, 0, 0)
-
     const deleted = await db
       .delete(gamePlays)
       .where(
         and(
           eq(gamePlays.merchantId, id),
-          gte(gamePlays.playedAt, monthStart),
+          gte(gamePlays.playedAt, startOfMonth()),
         ),
       )
       .returning({ id: gamePlays.id })
@@ -523,19 +483,16 @@ adminRouter.delete('/merchants/:id', async (c) => {
 
     // Delete in order to respect foreign keys:
     // game_plays -> coupons -> prizes -> games -> ctas -> players -> merchant
-    await db.delete(gamePlays).where(eq(gamePlays.merchantId, id))
-    await db.delete(coupons).where(eq(coupons.merchantId, id))
-
-    // Get game ids to delete prizes
-    const merchantGames = await db.select({ id: games.id }).from(games).where(eq(games.merchantId, id))
-    for (const g of merchantGames) {
-      await db.delete(prizes).where(eq(prizes.gameId, g.id))
-    }
-
-    await db.delete(games).where(eq(games.merchantId, id))
-    await db.delete(ctas).where(eq(ctas.merchantId, id))
-    await db.delete(players).where(eq(players.merchantId, id))
-    await db.delete(merchants).where(eq(merchants.id, id))
+    const merchantGames = db.select({ id: games.id }).from(games).where(eq(games.merchantId, id))
+    await db.batch([
+      db.delete(gamePlays).where(eq(gamePlays.merchantId, id)),
+      db.delete(coupons).where(eq(coupons.merchantId, id)),
+      db.delete(prizes).where(inArray(prizes.gameId, merchantGames)),
+      db.delete(games).where(eq(games.merchantId, id)),
+      db.delete(ctas).where(eq(ctas.merchantId, id)),
+      db.delete(players).where(eq(players.merchantId, id)),
+      db.delete(merchants).where(eq(merchants.id, id)),
+    ])
 
     return c.json({ success: true, data: { deleted: true } })
   } catch (err) {

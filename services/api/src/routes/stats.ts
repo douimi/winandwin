@@ -1,10 +1,26 @@
 import { Hono } from 'hono'
-import { eq, and, gte, lt, sql } from 'drizzle-orm'
+import { eq, and, gte, lt, sql, type SQL } from 'drizzle-orm'
 import { players, gamePlays, coupons, prizes, merchants, platformSettings } from '@winandwin/db/schema'
 import { TIER_LIMITS } from '@winandwin/shared/constants'
+import { startOfMonth } from '../lib/tier-limits'
 import type { AppEnv } from '../types'
 
 export const statsRouter = new Hono<AppEnv>()
+
+/** Number of rows, optionally only those matching a condition. */
+function countRows(condition?: SQL) {
+  return condition
+    ? sql<number>`(count(*) filter (where ${condition}))::int`
+    : sql<number>`count(*)::int`
+}
+
+/** Total length of the completedActions arrays (a play can have several). */
+function sumActions(condition?: SQL) {
+  const sum = sql`sum(jsonb_array_length(${gamePlays.completedActions}))`
+  return condition
+    ? sql<number>`coalesce(${sum} filter (where ${condition}), 0)::int`
+    : sql<number>`coalesce(${sum}, 0)::int`
+}
 
 // GET /overview — Lifetime KPIs for a merchant (with today's active-players badge)
 //
@@ -27,54 +43,31 @@ statsRouter.get('/overview', async (c) => {
     const todayStart = new Date()
     todayStart.setUTCHours(0, 0, 0, 0)
 
-    const [
-      activePlayersTodayResult,
-      gamesPlayedResult,
-      actionsCompletedResult,
-      couponsRedeemedResult,
-    ] = await Promise.all([
+    const [playersResult, playsResult, couponsResult] = await db.batch([
       // Players seen today
       db
-        .select({ count: sql<number>`count(*)::int` })
+        .select({ activeToday: countRows() })
         .from(players)
-        .where(
-          and(
-            eq(players.merchantId, merchantId),
-            gte(players.lastSeenAt, todayStart),
-          ),
-        ),
-      // Lifetime games played
+        .where(and(eq(players.merchantId, merchantId), gte(players.lastSeenAt, todayStart))),
+      // Lifetime games played and actions completed
       db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(gamePlays)
-        .where(eq(gamePlays.merchantId, merchantId)),
-      // Lifetime actions completed — sum the length of each play's
-      // completedActions array, not the number of plays.
-      db
-        .select({
-          count: sql<number>`coalesce(sum(jsonb_array_length(${gamePlays.completedActions})), 0)::int`,
-        })
+        .select({ played: countRows(), actions: sumActions() })
         .from(gamePlays)
         .where(eq(gamePlays.merchantId, merchantId)),
       // Lifetime coupons redeemed
       db
-        .select({ count: sql<number>`count(*)::int` })
+        .select({ redeemed: countRows() })
         .from(coupons)
-        .where(
-          and(
-            eq(coupons.merchantId, merchantId),
-            eq(coupons.status, 'redeemed'),
-          ),
-        ),
+        .where(and(eq(coupons.merchantId, merchantId), eq(coupons.status, 'redeemed'))),
     ])
 
     return c.json({
       success: true,
       data: {
-        activePlayersToday: activePlayersTodayResult[0]?.count ?? 0,
-        gamesPlayed: gamesPlayedResult[0]?.count ?? 0,
-        actionsCompleted: actionsCompletedResult[0]?.count ?? 0,
-        couponsRedeemed: couponsRedeemedResult[0]?.count ?? 0,
+        activePlayersToday: playersResult[0]?.activeToday ?? 0,
+        gamesPlayed: playsResult[0]?.played ?? 0,
+        actionsCompleted: playsResult[0]?.actions ?? 0,
+        couponsRedeemed: couponsResult[0]?.redeemed ?? 0,
       },
     })
   } catch (err) {
@@ -114,120 +107,110 @@ statsRouter.get('/analytics', async (c) => {
     // ── Date windows ────────────────────────────────────────────────
     // For 'today' we use calendar-day boundaries (UTC midnight). For week
     // and month we use rolling windows so the prior-period comparison is
-    // a clean shift of the same length.
+    // a clean shift of the same length. 'all' has no time filter.
+    const DAY_MS = 24 * 60 * 60 * 1000
     const now = new Date()
     const todayStart = new Date()
     todayStart.setUTCHours(0, 0, 0, 0)
-    const yesterdayStart = new Date(todayStart.getTime() - 24 * 60 * 60 * 1000)
 
-    let periodStart: Date | null
-    let priorStart: Date | null
-    let priorEnd: Date | null
+    let range: { start: Date; priorStart: Date } | null = null
     if (period === 'today') {
-      periodStart = todayStart
-      priorStart = yesterdayStart
-      priorEnd = todayStart
-    } else if (period === 'week') {
-      periodStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-      priorStart = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000)
-      priorEnd = periodStart
-    } else if (period === 'month') {
-      periodStart = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-      priorStart = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000)
-      priorEnd = periodStart
-    } else {
-      // 'all' — no time filter
-      periodStart = null
-      priorStart = null
-      priorEnd = null
+      range = { start: todayStart, priorStart: new Date(todayStart.getTime() - DAY_MS) }
+    } else if (period !== 'all') {
+      const days = period === 'week' ? 7 : 30
+      range = {
+        start: new Date(now.getTime() - days * DAY_MS),
+        priorStart: new Date(now.getTime() - 2 * days * DAY_MS),
+      }
     }
 
-    // Helper builders so the period filter is uniform across queries.
-    const playerScope = periodStart
-      ? and(eq(players.merchantId, merchantId), gte(players.createdAt, periodStart))
-      : eq(players.merchantId, merchantId)
-    const playScope = periodStart
-      ? and(eq(gamePlays.merchantId, merchantId), gte(gamePlays.playedAt, periodStart))
-      : eq(gamePlays.merchantId, merchantId)
-    const winScope = periodStart
-      ? and(
-          eq(gamePlays.merchantId, merchantId),
-          eq(gamePlays.result, 'win'),
-          gte(gamePlays.playedAt, periodStart),
-        )
-      : and(eq(gamePlays.merchantId, merchantId), eq(gamePlays.result, 'win'))
-    const redeemedScope = periodStart
-      ? and(
-          eq(coupons.merchantId, merchantId),
-          eq(coupons.status, 'redeemed'),
-          gte(coupons.redeemedAt, periodStart),
-        )
-      : and(eq(coupons.merchantId, merchantId), eq(coupons.status, 'redeemed'))
+    // Conditions for one timestamp column: the selected period, the previous
+    // one, and both together (the only rows worth reading for the counters).
+    // For 'all', `current` is undefined (= every row) and `prior` matches none.
+    const during = (
+      column: typeof players.createdAt | typeof gamePlays.playedAt | typeof coupons.redeemedAt,
+    ) =>
+      range
+        ? {
+            current: gte(column, range.start),
+            prior: and(gte(column, range.priorStart), lt(column, range.start))!,
+            both: gte(column, range.priorStart),
+          }
+        : { current: undefined, prior: sql`false`, both: undefined }
+    const joined = during(players.createdAt)
+    const played = during(gamePlays.playedAt)
+    const redeemed = during(coupons.redeemedAt)
 
-    // ── Current period counts ─────────────────────────────────────────
-    const [
-      curPlayersResult,
-      curPlaysResult,
-      curActionsResult,
-      curRedeemedResult,
-      // Funnel (period-scoped — same scopes as above)
-      funnelPlayersResult,
-      funnelPlaysResult,
-      funnelWinsResult,
-      funnelRedeemedResult,
-    ] = await Promise.all([
-      db.select({ count: sql<number>`count(*)::int` }).from(players).where(playerScope),
-      db.select({ count: sql<number>`count(*)::int` }).from(gamePlays).where(playScope),
-      db.select({
-        count: sql<number>`coalesce(sum(jsonb_array_length(${gamePlays.completedActions})), 0)::int`,
-      }).from(gamePlays).where(playScope),
-      db.select({ count: sql<number>`count(*)::int` }).from(coupons).where(redeemedScope),
-      db.select({ count: sql<number>`count(*)::int` }).from(players).where(playerScope),
-      db.select({ count: sql<number>`count(*)::int` }).from(gamePlays).where(playScope),
-      db.select({ count: sql<number>`count(*)::int` }).from(gamePlays).where(winScope),
-      db.select({ count: sql<number>`count(*)::int` }).from(coupons).where(redeemedScope),
-    ])
+    const isMerchantPlay = eq(gamePlays.merchantId, merchantId)
+    const isWin = eq(gamePlays.result, 'win')
 
-    // ── Prior period counts (only when comparing makes sense) ────────
-    let prevPlayers = 0,
-      prevPlays = 0,
-      prevActions = 0,
-      prevRedeemed = 0
-    if (priorStart && priorEnd) {
-      const playerPriorScope = and(
-        eq(players.merchantId, merchantId),
-        gte(players.createdAt, priorStart),
-        lt(players.createdAt, priorEnd),
-      )
-      const playPriorScope = and(
-        eq(gamePlays.merchantId, merchantId),
-        gte(gamePlays.playedAt, priorStart),
-        lt(gamePlays.playedAt, priorEnd),
-      )
-      const redeemedPriorScope = and(
-        eq(coupons.merchantId, merchantId),
-        eq(coupons.status, 'redeemed'),
-        gte(coupons.redeemedAt, priorStart),
-        lt(coupons.redeemedAt, priorEnd),
-      )
-      const [r1, r2, r3, r4] = await Promise.all([
-        db.select({ count: sql<number>`count(*)::int` }).from(players).where(playerPriorScope),
-        db.select({ count: sql<number>`count(*)::int` }).from(gamePlays).where(playPriorScope),
-        db.select({
-          count: sql<number>`coalesce(sum(jsonb_array_length(${gamePlays.completedActions})), 0)::int`,
-        }).from(gamePlays).where(playPriorScope),
-        db.select({ count: sql<number>`count(*)::int` }).from(coupons).where(redeemedPriorScope),
+    const sevenDaysAgo = new Date(now.getTime() - 7 * DAY_MS)
+    sevenDaysAgo.setUTCHours(0, 0, 0, 0)
+    const playedDay = sql<string>`to_char(${gamePlays.playedAt} at time zone 'UTC', 'YYYY-MM-DD')`
+
+    const [playerCounts, playCounts, redeemedCounts, actionRows, prizeWinRows, dailyRows] =
+      await db.batch([
+        db
+          .select({ current: countRows(joined.current), prior: countRows(joined.prior) })
+          .from(players)
+          .where(and(eq(players.merchantId, merchantId), joined.both)),
+        db
+          .select({
+            current: countRows(played.current),
+            prior: countRows(played.prior),
+            currentActions: sumActions(played.current),
+            priorActions: sumActions(played.prior),
+            currentWins: countRows(and(isWin, played.current)),
+          })
+          .from(gamePlays)
+          .where(and(isMerchantPlay, played.both)),
+        db
+          .select({ current: countRows(redeemed.current), prior: countRows(redeemed.prior) })
+          .from(coupons)
+          .where(
+            and(eq(coupons.merchantId, merchantId), eq(coupons.status, 'redeemed'), redeemed.both),
+          ),
+        // Completed actions by type, most frequent first; ties keep the order
+        // in which the actions were first seen
+        db
+          .select({ type: sql<string>`coalesce(action.type, 'null')`, count: countRows() })
+          .from(gamePlays)
+          .innerJoin(
+            sql`lateral jsonb_array_elements_text(${gamePlays.completedActions}) with ordinality as action(type, position)`,
+            sql`true`,
+          )
+          .where(and(isMerchantPlay, played.current))
+          .groupBy(sql`action.type`)
+          .orderBy(sql`count(*) desc, min(${gamePlays.playedAt}), min(action.position)`),
+        // Actual WINS by prize, joined to prizes for the current name
+        db
+          .select({
+            prizeId: gamePlays.prizeId,
+            prizeName: prizes.name,
+            prizeEmoji: prizes.emoji,
+            count: countRows(),
+          })
+          .from(gamePlays)
+          .leftJoin(prizes, eq(gamePlays.prizeId, prizes.id))
+          .where(and(isMerchantPlay, isWin, played.current))
+          .groupBy(gamePlays.prizeId, prizes.name, prizes.emoji),
+        // Plays per UTC day, whatever the selected period
+        db
+          .select({ day: playedDay, count: countRows() })
+          .from(gamePlays)
+          .where(and(isMerchantPlay, gte(gamePlays.playedAt, sevenDaysAgo)))
+          .groupBy(playedDay),
       ])
-      prevPlayers = r1[0]?.count ?? 0
-      prevPlays = r2[0]?.count ?? 0
-      prevActions = r3[0]?.count ?? 0
-      prevRedeemed = r4[0]?.count ?? 0
-    }
 
-    const curPlayers = curPlayersResult[0]?.count ?? 0
-    const curPlays = curPlaysResult[0]?.count ?? 0
-    const curActions = curActionsResult[0]?.count ?? 0
-    const curRedeemed = curRedeemedResult[0]?.count ?? 0
+    const curPlayers = playerCounts[0]?.current ?? 0
+    const curPlays = playCounts[0]?.current ?? 0
+    const curActions = playCounts[0]?.currentActions ?? 0
+    const curWins = playCounts[0]?.currentWins ?? 0
+    const curRedeemed = redeemedCounts[0]?.current ?? 0
+    const prevPlayers = playerCounts[0]?.prior ?? 0
+    const prevPlays = playCounts[0]?.prior ?? 0
+    const prevActions = playCounts[0]?.priorActions ?? 0
+    const prevRedeemed = redeemedCounts[0]?.prior ?? 0
 
     // Change %. For 'all', skip the comparison entirely — there's no
     // "previous all-time", so the UI gets an empty string and renders
@@ -241,30 +224,9 @@ statsRouter.get('/analytics', async (c) => {
     }
 
     // ── Funnel (period-scoped) — Players → Plays → Wins → Redeemed ──
-    const funnelPlayers = funnelPlayersResult[0]?.count ?? 0
-    const funnelPlays = funnelPlaysResult[0]?.count ?? 0
-    const funnelWins = funnelWinsResult[0]?.count ?? 0
-    const funnelRedeemed = funnelRedeemedResult[0]?.count ?? 0
-    const funnelMax = Math.max(funnelPlayers, funnelPlays, funnelWins, funnelRedeemed, 1)
+    const funnelMax = Math.max(curPlayers, curPlays, curWins, curRedeemed, 1)
 
-    // ── Top actions: SUM of completedActions arrays by type (period-scoped) ──
-    const actionRows = await db
-      .select({ completedActions: gamePlays.completedActions })
-      .from(gamePlays)
-      .where(playScope)
-
-    const actionCounts: Record<string, number> = {}
-    let totalActionCount = 0
-    for (const row of actionRows) {
-      const actions = row.completedActions
-      if (Array.isArray(actions)) {
-        for (const action of actions) {
-          actionCounts[action as string] = (actionCounts[action as string] ?? 0) + 1
-          totalActionCount++
-        }
-      }
-    }
-
+    // ── Top actions (period-scoped) ──
     const actionIcons: Record<string, string> = {
       google_review: '⭐',
       instagram_follow: '📷',
@@ -295,30 +257,15 @@ statsRouter.get('/analytics', async (c) => {
       survey_feedback: 'Survey Feedback',
     }
 
-    const topActions = Object.entries(actionCounts)
-      .sort((a, b) => b[1] - a[1])
-      .map(([type, cnt]) => ({
-        label: actionLabels[type] ?? type,
-        icon: actionIcons[type] ?? '🎯',
-        count: cnt,
-        percentage: totalActionCount > 0 ? Math.round((cnt / totalActionCount) * 100) : 0,
-      }))
+    const totalActionCount = actionRows.reduce((sum, r) => sum + r.count, 0)
+    const topActions = actionRows.map(({ type, count }) => ({
+      label: actionLabels[type] ?? type,
+      icon: actionIcons[type] ?? '🎯',
+      count,
+      percentage: Math.round((count / totalActionCount) * 100),
+    }))
 
-    // ── Prize popularity — count actual WINS from gamePlays, joined to
-    // prizes for the current name. Period-scoped via winScope so the
-    // selected period filter applies here too.
-    const prizeWinRows = await db
-      .select({
-        prizeId: gamePlays.prizeId,
-        prizeName: prizes.name,
-        prizeEmoji: prizes.emoji,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(gamePlays)
-      .leftJoin(prizes, eq(gamePlays.prizeId, prizes.id))
-      .where(winScope)
-      .groupBy(gamePlays.prizeId, prizes.name, prizes.emoji)
-
+    // ── Prize popularity (period-scoped) ──
     const totalPrizeCount = prizeWinRows.reduce((sum, r) => sum + r.count, 0)
     const prizePopularity = prizeWinRows
       .filter((r) => r.prizeName) // skip wins where the prize row was deleted
@@ -330,35 +277,15 @@ statsRouter.get('/analytics', async (c) => {
         percentage: totalPrizeCount > 0 ? Math.round((r.count / totalPrizeCount) * 100) : 0,
       }))
 
-    // ── Weekly activity chart — real per-day play counts for the last 7 days.
-    // Postgres returns date keys as 'YYYY-MM-DD' UTC; we then iterate the
-    // last 7 calendar days and fill zeros where there were no plays.
-    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-    sevenDaysAgo.setUTCHours(0, 0, 0, 0)
-
-    const dailyRows = await db
-      .select({
-        day: sql<string>`to_char(${gamePlays.playedAt} at time zone 'UTC', 'YYYY-MM-DD')`,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(gamePlays)
-      .where(
-        and(
-          eq(gamePlays.merchantId, merchantId),
-          gte(gamePlays.playedAt, sevenDaysAgo),
-        ),
-      )
-      .groupBy(sql`to_char(${gamePlays.playedAt} at time zone 'UTC', 'YYYY-MM-DD')`)
-
+    // ── Weekly activity chart — real per-day play counts for the last 7 days,
+    // with zeros where there were no plays.
     const dailyMap = new Map<string, number>()
     for (const r of dailyRows) dailyMap.set(r.day, r.count)
 
     const weeklyActivity: { day: string; date: string; count: number }[] = []
-    const today = new Date()
-    today.setUTCHours(0, 0, 0, 0)
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000)
+      const d = new Date(todayStart.getTime() - i * DAY_MS)
       const key = d.toISOString().slice(0, 10) // 'YYYY-MM-DD'
       weeklyActivity.push({
         day: dayNames[d.getUTCDay()] ?? '',
@@ -383,10 +310,10 @@ statsRouter.get('/analytics', async (c) => {
           couponsRedeemedChange: changePercent(curRedeemed, prevRedeemed),
         },
         funnel: [
-          { label: 'Unique Players', value: funnelPlayers, percentage: Math.round((funnelPlayers / funnelMax) * 100) },
-          { label: 'Games Played', value: funnelPlays, percentage: Math.round((funnelPlays / funnelMax) * 100) },
-          { label: 'Wins', value: funnelWins, percentage: Math.round((funnelWins / funnelMax) * 100) },
-          { label: 'Coupons Redeemed', value: funnelRedeemed, percentage: Math.round((funnelRedeemed / funnelMax) * 100) },
+          { label: 'Unique Players', value: curPlayers, percentage: Math.round((curPlayers / funnelMax) * 100) },
+          { label: 'Games Played', value: curPlays, percentage: Math.round((curPlays / funnelMax) * 100) },
+          { label: 'Wins', value: curWins, percentage: Math.round((curWins / funnelMax) * 100) },
+          { label: 'Coupons Redeemed', value: curRedeemed, percentage: Math.round((curRedeemed / funnelMax) * 100) },
         ],
         topActions,
         prizePopularity,
@@ -417,18 +344,17 @@ statsRouter.get('/coupons', async (c) => {
 
     const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
 
-    const [activeResult, redeemedThisWeekResult, totalResult] = await Promise.all([
-      db.select({ count: sql<number>`count(*)::int` }).from(coupons)
-        .where(and(eq(coupons.merchantId, merchantId), eq(coupons.status, 'active'))),
-      db.select({ count: sql<number>`count(*)::int` }).from(coupons)
-        .where(and(eq(coupons.merchantId, merchantId), eq(coupons.status, 'redeemed'), gte(coupons.redeemedAt, oneWeekAgo))),
-      db.select({ count: sql<number>`count(*)::int` }).from(coupons)
-        .where(eq(coupons.merchantId, merchantId)),
-    ])
-
-    const active = activeResult[0]?.count ?? 0
-    const redeemedThisWeek = redeemedThisWeekResult[0]?.count ?? 0
-    const total = totalResult[0]?.count ?? 0
+    const [counts] = await db
+      .select({
+        active: countRows(eq(coupons.status, 'active')),
+        redeemedThisWeek: countRows(
+          and(eq(coupons.status, 'redeemed'), gte(coupons.redeemedAt, oneWeekAgo)),
+        ),
+        total: countRows(),
+      })
+      .from(coupons)
+      .where(eq(coupons.merchantId, merchantId))
+    const { active, redeemedThisWeek, total } = counts!
 
     return c.json({
       success: true,
@@ -460,11 +386,28 @@ statsRouter.get('/usage', async (c) => {
       )
     }
 
-    const merchantResult = await db
-      .select({ subscriptionTier: merchants.subscriptionTier })
-      .from(merchants)
-      .where(eq(merchants.id, merchantId))
-      .limit(1)
+    const [[merchantResult, playsResult], dbSettings] = await Promise.all([
+      db.batch([
+        db
+          .select({ subscriptionTier: merchants.subscriptionTier })
+          .from(merchants)
+          .where(eq(merchants.id, merchantId))
+          .limit(1),
+        db
+          .select({ count: countRows() })
+          .from(gamePlays)
+          .where(
+            and(eq(gamePlays.merchantId, merchantId), gte(gamePlays.playedAt, startOfMonth())),
+          ),
+      ]),
+      // Read apart from the batch: if it fails, the default limits apply
+      db
+        .select({ value: platformSettings.value })
+        .from(platformSettings)
+        .where(eq(platformSettings.key, 'tier_limits'))
+        .limit(1)
+        .catch(() => []),
+    ])
 
     if (merchantResult.length === 0) {
       return c.json(
@@ -475,29 +418,12 @@ statsRouter.get('/usage', async (c) => {
 
     const tier = merchantResult[0]!.subscriptionTier as keyof typeof TIER_LIMITS
 
-    let monthlyLimit = TIER_LIMITS[tier]?.monthlyPlays ?? 200
-    try {
-      const dbSettings = await db
-        .select()
-        .from(platformSettings)
-        .where(eq(platformSettings.key, 'tier_limits'))
-        .limit(1)
-      if (dbSettings.length > 0 && dbSettings[0]!.value) {
-        const dbLimits = dbSettings[0]!.value as Record<string, { monthlyPlays?: number }>
-        if (dbLimits[tier]?.monthlyPlays !== undefined) {
-          monthlyLimit = dbLimits[tier]!.monthlyPlays!
-        }
-      }
-    } catch { /* use default */ }
-
-    const monthStart = new Date()
-    monthStart.setUTCDate(1)
-    monthStart.setUTCHours(0, 0, 0, 0)
-
-    const playsResult = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(gamePlays)
-      .where(and(eq(gamePlays.merchantId, merchantId), gte(gamePlays.playedAt, monthStart)))
+    const dbLimits = dbSettings[0]?.value as
+      | Record<string, { monthlyPlays?: number } | undefined>
+      | undefined
+    // Not `??`: a limit saved as null must not fall back to the default
+    const dbLimit = dbLimits?.[tier]?.monthlyPlays
+    const monthlyLimit = dbLimit !== undefined ? dbLimit : (TIER_LIMITS[tier]?.monthlyPlays ?? 200)
 
     const playsThisMonth = playsResult[0]?.count ?? 0
     const isUnlimited = monthlyLimit === Number.POSITIVE_INFINITY

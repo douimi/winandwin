@@ -1,6 +1,14 @@
-import { and, asc, eq } from 'drizzle-orm'
-import { games } from '@winandwin/db/schema'
+import { and, asc, eq, sql, type SQL } from 'drizzle-orm'
+import { games, merchants } from '@winandwin/db/schema'
 import type { Database } from '@winandwin/db'
+
+/**
+ * Id of the merchant behind a slug, as a subquery: lets the queries that
+ * depend on the merchant travel in the same batch as the merchant lookup.
+ */
+export function merchantIdBySlug(slug: string): SQL {
+  return sql`(select m.id from ${merchants} m where m.slug = ${slug})`
+}
 
 /**
  * Pick the game served on the merchant's main URL (/slug) among its active
@@ -15,23 +23,43 @@ export function pickMainGame<T extends { id: string }>(
 }
 
 /**
- * Resolve the game to play. With a gameId (/slug?game=<id>) only that game is
- * eligible: if it is paused or deleted nothing is returned, rather than
- * silently serving a different game than the one on the printed QR code.
+ * Pick the game to play among the result of an activeGames* query. With a
+ * gameId (/slug?game=<id>) only that game is eligible: if it is paused or
+ * deleted nothing is returned, rather than silently serving a different game
+ * than the one on the printed QR code.
  */
-export async function resolveActiveGame(
-  db: Database,
-  merchant: { id: string; defaultGameId: string | null },
+export function pickGame<T extends { id: string }>(
+  activeGames: T[],
+  defaultGameId: string | null,
   gameId?: string,
-) {
-  const activeGames = await db.query.games.findMany({
-    where: and(
-      eq(games.merchantId, merchant.id),
-      eq(games.status, 'active'),
-      gameId ? eq(games.id, gameId) : undefined,
-    ),
+): T | undefined {
+  return gameId ? activeGames[0] : pickMainGame(activeGames, defaultGameId)
+}
+
+function activeGamesFilter(merchantId: string | SQL, gameId?: string) {
+  return and(
+    eq(games.merchantId, merchantId),
+    eq(games.status, 'active'),
+    gameId ? eq(games.id, gameId) : undefined,
+  )
+}
+
+const OLDEST_FIRST = [asc(games.createdAt), asc(games.id)]
+
+/** Candidates for pickGame, without prizes. */
+export function activeGames(db: Database, merchantId: string | SQL, gameId?: string) {
+  return db
+    .select({ id: games.id, frequencyLimit: games.frequencyLimit })
+    .from(games)
+    .where(activeGamesFilter(merchantId, gameId))
+    .orderBy(...OLDEST_FIRST)
+}
+
+/** Candidates for pickGame, with their prizes. */
+export function activeGamesWithPrizes(db: Database, merchantId: string | SQL, gameId?: string) {
+  return db.query.games.findMany({
+    where: activeGamesFilter(merchantId, gameId),
     with: { prizes: true },
-    orderBy: [asc(games.createdAt), asc(games.id)],
+    orderBy: OLDEST_FIRST,
   })
-  return gameId ? activeGames[0] : pickMainGame(activeGames, merchant.defaultGameId)
 }

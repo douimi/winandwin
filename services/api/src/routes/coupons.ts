@@ -82,7 +82,7 @@ couponsRouter.get('/', merchantAuth, merchantRateLimit, async (c) => {
 
     const whereExpr = whereParts.length === 1 ? whereParts[0]! : and(...whereParts)!
 
-    const [couponList, totalResult] = await Promise.all([
+    const [couponList, totalResult] = await db.batch([
       db
         .select({
           id: coupons.id,
@@ -207,8 +207,19 @@ couponsRouter.post('/:id/redeem', merchantAuth, merchantRateLimit, ownCoupon, as
     const result = await db
       .update(coupons)
       .set({ status: 'redeemed', redeemedAt: now })
-      .where(eq(coupons.id, id))
+      .where(and(eq(coupons.id, id), eq(coupons.status, 'active')))
       .returning()
+
+    // The coupon was used or revoked since it was read: only one request wins
+    if (result.length === 0) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'ALREADY_REDEEMED', message: 'This coupon has already been redeemed' },
+        },
+        400,
+      )
+    }
 
     return c.json({ success: true, data: result[0] })
   } catch (err) {
@@ -270,8 +281,9 @@ couponsRouter.get('/lookup/:code', publicRateLimit, async (c) => {
     const code = c.req.param('code')
 
     const couponResult = await db
-      .select()
+      .select({ coupon: coupons, merchantName: merchants.name })
       .from(coupons)
+      .leftJoin(merchants, eq(coupons.merchantId, merchants.id))
       .where(eq(coupons.code, code))
       .limit(1)
 
@@ -282,16 +294,8 @@ couponsRouter.get('/lookup/:code', publicRateLimit, async (c) => {
       )
     }
 
-    const couponData = couponResult[0]!
-
-    // Look up the merchant name
-    const merchantResult = await db
-      .select({ name: merchants.name })
-      .from(merchants)
-      .where(eq(merchants.id, couponData.merchantId))
-      .limit(1)
-
-    const merchantName = merchantResult[0]?.name ?? 'Unknown'
+    const couponData = couponResult[0]!.coupon
+    const merchantName = couponResult[0]!.merchantName ?? 'Unknown'
 
     // Check if expired
     const now = new Date()
@@ -351,10 +355,14 @@ couponsRouter.post('/validate', pinRateLimit, async (c) => {
 
     const { code, pin } = parsed.data
 
-    // Look up coupon
+    // Look up the coupon and its merchant
     const couponResult = await db
-      .select()
+      .select({
+        coupon: coupons,
+        merchant: { name: merchants.name, validationPin: merchants.validationPin },
+      })
       .from(coupons)
+      .innerJoin(merchants, eq(coupons.merchantId, merchants.id))
       .where(eq(coupons.code, code))
       .limit(1)
 
@@ -365,23 +373,7 @@ couponsRouter.post('/validate', pinRateLimit, async (c) => {
       )
     }
 
-    const couponData = couponResult[0]!
-
-    // Look up merchant and verify PIN
-    const merchantResult = await db
-      .select()
-      .from(merchants)
-      .where(eq(merchants.id, couponData.merchantId))
-      .limit(1)
-
-    if (merchantResult.length === 0) {
-      return c.json(
-        { success: false, error: { code: 'NOT_FOUND', message: 'Merchant not found' } },
-        404,
-      )
-    }
-
-    const merchantData = merchantResult[0]!
+    const { coupon: couponData, merchant: merchantData } = couponResult[0]!
 
     if (merchantData.validationPin !== pin) {
       return c.json(
@@ -442,8 +434,19 @@ couponsRouter.post('/validate', pinRateLimit, async (c) => {
     const result = await db
       .update(coupons)
       .set({ status: 'redeemed', redeemedAt: now })
-      .where(eq(coupons.id, couponData.id))
+      .where(and(eq(coupons.id, couponData.id), eq(coupons.status, 'active')))
       .returning()
+
+    // The coupon was used or revoked since it was read: only one request wins
+    if (result.length === 0) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'ALREADY_REDEEMED', message: 'This coupon has already been redeemed' },
+        },
+        400,
+      )
+    }
 
     return c.json({
       success: true,

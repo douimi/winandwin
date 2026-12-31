@@ -1,5 +1,14 @@
 import { relations } from 'drizzle-orm'
-import { boolean, integer, jsonb, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core'
 import { merchants } from './merchants'
 
 export const ctaTypeEnum = pgEnum('cta_type', [
@@ -17,19 +26,23 @@ export const ctaTypeEnum = pgEnum('cta_type', [
   'survey_feedback',
 ])
 
-export const ctas = pgTable('ctas', {
-  id: text('id')
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  merchantId: text('merchant_id')
-    .notNull()
-    .references(() => merchants.id, { onDelete: 'cascade' }),
-  type: ctaTypeEnum('type').notNull(),
-  enabled: boolean('enabled').notNull().default(true),
-  weight: integer('weight').notNull().default(1),
-  config: jsonb('config').notNull().default({}),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-})
+export const ctas = pgTable(
+  'ctas',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    merchantId: text('merchant_id')
+      .notNull()
+      .references(() => merchants.id, { onDelete: 'cascade' }),
+    type: ctaTypeEnum('type').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    weight: integer('weight').notNull().default(1),
+    config: jsonb('config').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ctas_merchant_id_idx').on(t.merchantId)],
+)
 
 export const ctaRelations = relations(ctas, ({ one }) => ({
   merchant: one(merchants, { fields: [ctas.merchantId], references: [merchants.id] }),

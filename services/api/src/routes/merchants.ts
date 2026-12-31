@@ -170,8 +170,15 @@ merchantsRouter.patch('/:id', async (c) => {
       )
     }
 
-    // Check merchant exists
-    const existing = await db.select().from(merchants).where(eq(merchants.id, id)).limit(1)
+    // Check the merchant exists, and the chosen main game belongs to it
+    const [existing, mainGame] = await db.batch([
+      db.select({ id: merchants.id }).from(merchants).where(eq(merchants.id, id)).limit(1),
+      db
+        .select({ id: games.id })
+        .from(games)
+        .where(and(eq(games.id, parsed.data.defaultGameId ?? ''), eq(games.merchantId, id)))
+        .limit(1),
+    ])
     if (existing.length === 0) {
       return c.json(
         { success: false, error: { code: 'NOT_FOUND', message: 'Merchant not found' } },
@@ -204,12 +211,7 @@ merchantsRouter.patch('/:id', async (c) => {
     if (parsed.data.winPeriodDays !== undefined) updates.winPeriodDays = parsed.data.winPeriodDays
 
     if (parsed.data.defaultGameId !== undefined) {
-      const game = await db
-        .select({ id: games.id })
-        .from(games)
-        .where(and(eq(games.id, parsed.data.defaultGameId), eq(games.merchantId, id)))
-        .limit(1)
-      if (game.length === 0) {
+      if (mainGame.length === 0) {
         return c.json(
           { success: false, error: { code: 'NOT_FOUND', message: 'Game not found' } },
           404,
