@@ -35,6 +35,13 @@ export function getAuth() {
         'https://www.winandwin.club',
         'http://localhost:3000',
       ],
+      user: {
+        additionalFields: {
+          // Must be declared, or better-auth drops the value set by the
+          // create hook below. input: false keeps clients from choosing it.
+          activationStatus: { type: 'string', required: false, input: false },
+        },
+      },
       emailAndPassword: {
         enabled: true,
         minPasswordLength: 8,

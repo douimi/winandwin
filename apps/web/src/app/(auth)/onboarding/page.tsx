@@ -25,7 +25,6 @@ export default async function OnboardingPage() {
     <OnboardingForm
       userName={session.user.name ?? ''}
       userEmail={session.user.email ?? ''}
-      userId={session.user.id}
     />
   )
 }

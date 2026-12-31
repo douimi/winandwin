@@ -38,9 +38,9 @@ export const createMerchantSchema = z.object({
   name: z.string().min(1).max(100),
   category: merchantCategorySchema,
   email: z.string().email(),
-  userId: z.string().optional(),
   address: addressSchema.optional(),
   phone: z.string().max(20).optional(),
+  language: z.enum(['en', 'fr', 'es', 'ar']).default('fr'),
 })
 
 // --- Game ---

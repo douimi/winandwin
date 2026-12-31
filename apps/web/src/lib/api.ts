@@ -251,7 +251,8 @@ export interface CreateMerchantPayload {
   name: string
   category: string
   email: string
-  userId?: string
+  /** Language of the shop's game page; French by default */
+  language?: 'fr' | 'en'
   address?: {
     street: string
     city: string

@@ -22,7 +22,8 @@ interface SignUpFormProps {
 }
 
 export function SignUpForm({ googleEnabled, moderationEnabled }: SignUpFormProps) {
-  const t = AUTH_TEXT[useApp().lang]
+  const { lang } = useApp()
+  const t = AUTH_TEXT[lang]
   const router = useRouter()
   const [form, setForm] = useState({ name: '', email: '', password: '', business: '', category: 'restaurant' })
   const [error, setError] = useState<{ code?: string; status?: number } | null>(null)
@@ -35,17 +36,19 @@ export function SignUpForm({ googleEnabled, moderationEnabled }: SignUpFormProps
     e.preventDefault()
     setLoading(true)
     setError(null)
-    let userId: string | undefined
+    let awaitingApproval = moderationEnabled
     try {
       const result = await signUp.email({ name: form.name, email: form.email, password: form.password })
       if (result.error) {
-        // The account is created, only its first session is refused
-        if (result.error.code === 'PENDING_ACTIVATION') setPendingEmail(form.email)
-        else setError(result.error)
-        setLoading(false)
-        return
+        // PENDING_ACTIVATION: the account is created, only its first session is
+        // refused. Go on with the shop, so the admin knows who is asking.
+        if (result.error.code !== 'PENDING_ACTIVATION') {
+          setError(result.error)
+          setLoading(false)
+          return
+        }
+        awaitingApproval = true
       }
-      userId = result.data?.user?.id
     } catch {
       setError({})
       setLoading(false)
@@ -57,12 +60,12 @@ export function SignUpForm({ googleEnabled, moderationEnabled }: SignUpFormProps
       name: form.business,
       category: form.category,
       email: form.email,
-      userId,
+      language: lang,
     }).then(
       () => true,
       () => false,
     )
-    if (moderationEnabled) setPendingEmail(form.email)
+    if (awaitingApproval) setPendingEmail(form.email)
     // The account exists either way: onboarding asks for the shop again
     else router.push(shopCreated ? '/dashboard' : '/onboarding')
   }

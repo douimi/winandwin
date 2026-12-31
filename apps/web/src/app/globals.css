@@ -98,21 +98,23 @@ h1, h2, h3 {
   text-wrap: balance;
 }
 
-/* Ticket edge: two notches cut in the sides, at --notch-y from the top.
-   For coupons and prizes only. The parent carries any drop shadow. */
-.ticket {
-  --notch: 10px;
-  --notch-y: 50%;
-  mask:
-    radial-gradient(circle var(--notch) at 0 var(--notch-y), #0000 98%, #000) 0 / 51% 100% no-repeat,
-    radial-gradient(circle var(--notch) at 100% var(--notch-y), #0000 98%, #000) 100% / 51% 100% no-repeat;
-}
+@layer components {
+  /* Ticket edge: two notches cut in the sides, at --notch-y from the top.
+     For coupons and prizes only. The parent carries any drop shadow. */
+  .ticket {
+    --notch: 10px;
+    --notch-y: 50%;
+    mask:
+      radial-gradient(circle var(--notch) at 0 var(--notch-y), #0000 98%, #000) 0 / 51% 100% no-repeat,
+      radial-gradient(circle var(--notch) at 100% var(--notch-y), #0000 98%, #000) 100% / 51% 100% no-repeat;
+  }
 
-/* Loading placeholder; give it the size of what it stands for. */
-.skeleton {
-  border-radius: var(--radius-md);
-  background: var(--color-muted);
-  animation: skeleton 1.4s ease-in-out infinite;
+  /* Loading placeholder; give it the size of what it stands for. */
+  .skeleton {
+    border-radius: var(--radius-md);
+    background: var(--color-muted);
+    animation: skeleton 1.4s ease-in-out infinite;
+  }
 }
 @keyframes skeleton {
   50% { opacity: 0.5; }
@@ -129,9 +131,3 @@ h1, h2, h3 {
 
 html { scroll-behavior: smooth; }
 
-/* Validate-page success-state pop. */
-@keyframes bounceIn {
-  0% { transform: scale(0.5); opacity: 0; }
-  60% { transform: scale(1.1); }
-  100% { transform: scale(1); opacity: 1; }
-}

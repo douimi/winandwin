@@ -6,7 +6,7 @@ import { LandingPage } from './landing-page'
 import { marketingMetadata } from './routes'
 import type { Lang } from './text'
 
-interface CityProps {
+export interface CityProps {
   params: Promise<{ city: string }>
 }
 

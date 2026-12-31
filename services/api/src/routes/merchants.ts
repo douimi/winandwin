@@ -91,7 +91,7 @@ merchantsRouter.post('/', async (c) => {
       )
     }
 
-    const { name, category, email, address, phone } = parsed.data
+    const { name, category, email, address, phone, language } = parsed.data
     const userId = c.get('userId')!
 
     const [user] = await db
@@ -130,6 +130,7 @@ merchantsRouter.post('/', async (c) => {
         category,
         email,
         phone,
+        language,
         address: defaultAddress,
       })
       .returning()

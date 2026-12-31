@@ -35,7 +35,6 @@ export const PLAN_ROWS: Record<Lang, { title: string; rows: Row[] }[]> = {
         row('Types de jeux', 'Roue, boîte mystère', 'Tous', 'Tous', 'Tous'),
         row('Lots par jeu', '3', '10', 'Illimité', 'Illimité'),
         row('Actions demandées', '3', 'Illimité', 'Illimité', 'Illimité'),
-        row('Établissements', '1', '1', '5', 'Illimité'),
       ],
     },
     {
@@ -73,7 +72,6 @@ export const PLAN_ROWS: Record<Lang, { title: string; rows: Row[] }[]> = {
         row('Game types', 'Wheel, mystery box', 'All', 'All', 'All'),
         row('Prizes per game', '3', '10', 'Unlimited', 'Unlimited'),
         row('Requested actions', '3', 'Unlimited', 'Unlimited', 'Unlimited'),
-        row('Locations', '1', '1', '5', 'Unlimited'),
       ],
     },
     {

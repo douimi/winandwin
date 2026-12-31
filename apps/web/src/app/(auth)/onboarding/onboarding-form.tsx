@@ -13,11 +13,11 @@ import { AUTH_TEXT } from '../text'
 interface OnboardingFormProps {
   userName: string
   userEmail: string
-  userId: string
 }
 
-export function OnboardingForm({ userName, userEmail, userId }: OnboardingFormProps) {
-  const t = AUTH_TEXT[useApp().lang]
+export function OnboardingForm({ userName, userEmail }: OnboardingFormProps) {
+  const { lang } = useApp()
+  const t = AUTH_TEXT[lang]
   const router = useRouter()
   const [business, setBusiness] = useState('')
   const [category, setCategory] = useState('restaurant')
@@ -29,7 +29,7 @@ export function OnboardingForm({ userName, userEmail, userId }: OnboardingFormPr
     setLoading(true)
     setFailed(false)
     try {
-      await createMerchant({ name: business, category, email: userEmail, userId })
+      await createMerchant({ name: business, category, email: userEmail, language: lang })
       router.push('/dashboard')
       router.refresh()
     } catch {

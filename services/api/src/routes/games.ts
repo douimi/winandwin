@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { eq, and, sql } from 'drizzle-orm'
 import { games, gamePlays, prizes, merchants } from '@winandwin/db/schema'
 import { createGameSchema, addPrizeSchema } from '@winandwin/shared/validators'
-import { activeGames, pickMainGame } from '../lib/active-game'
+import { activeGames, pickMainGame, PRIZE_ORDER } from '../lib/active-game'
 import { getTierLimits } from '../lib/tier-limits'
 import { ownedBy } from '../middleware/merchant-auth'
 import type { AppEnv } from '../types'
@@ -87,7 +87,7 @@ gamesRouter.get('/:id', async (c) => {
 
     const game = await db.query.games.findFirst({
       where: eq(games.id, id),
-      with: { prizes: true },
+      with: { prizes: { orderBy: PRIZE_ORDER } },
     })
 
     if (!game) {

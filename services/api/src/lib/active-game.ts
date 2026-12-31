@@ -1,5 +1,5 @@
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm'
-import { games, merchants } from '@winandwin/db/schema'
+import { games, merchants, prizes } from '@winandwin/db/schema'
 import type { Database } from '@winandwin/db'
 
 /**
@@ -36,6 +36,9 @@ export function pickGame<T extends { id: string }>(
   return gameId ? activeGames[0] : pickMainGame(activeGames, defaultGameId)
 }
 
+/** Fixed order, so the wheel does not change when a prize is edited or won. */
+export const PRIZE_ORDER = [asc(prizes.createdAt), asc(prizes.id)]
+
 function activeGamesFilter(merchantId: string | SQL, gameId?: string) {
   return and(
     eq(games.merchantId, merchantId),
@@ -59,7 +62,7 @@ export function activeGames(db: Database, merchantId: string | SQL, gameId?: str
 export function activeGamesWithPrizes(db: Database, merchantId: string | SQL, gameId?: string) {
   return db.query.games.findMany({
     where: activeGamesFilter(merchantId, gameId),
-    with: { prizes: true },
+    with: { prizes: { orderBy: PRIZE_ORDER } },
     orderBy: OLDEST_FIRST,
   })
 }
