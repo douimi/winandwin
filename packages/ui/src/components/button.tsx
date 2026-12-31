@@ -5,31 +5,33 @@ import { cn } from '../lib/utils'
 
 const buttonVariants = cva(
   // Base — tighter focus, faster transitions, shadcn-style rounding
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 active:scale-[0.98]',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-[background-color,border-color,color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 active:scale-[0.98]',
   {
     variants: {
       variant: {
-        // Primary CTA — sky-blue on white, lifts on hover
+        // Primary CTA — one per screen
         default:
-          'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow-md',
-        // Destructive — same lift behaviour
+          'bg-primary text-primary-foreground hover:bg-primary-hover',
+        // Ink — strong neutral action next to (or instead of) the primary one
+        ink: 'bg-foreground text-background hover:bg-foreground/85',
+        // Destructive
         destructive:
-          'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 hover:shadow-md',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/85',
         // Outline — bordered, subtle hover
         outline:
-          'border border-input bg-card text-foreground shadow-xs hover:bg-accent hover:border-primary/30 hover:text-accent-foreground',
+          'border border-input bg-card text-foreground hover:border-foreground/40 hover:bg-secondary',
         // Secondary — neutral chip-style
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         // Ghost — for low-emphasis actions inline with text
-        ghost: 'hover:bg-accent hover:text-accent-foreground',
+        ghost: 'hover:bg-secondary',
         // Link — pure typographic action
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
         default: 'h-10 px-4 py-2',
-        sm: 'h-9 rounded-md px-3 text-xs',
-        lg: 'h-11 rounded-lg px-8 text-base',
+        sm: 'h-9 px-3 text-[13px]',
+        lg: 'h-12 px-6 text-base',
         icon: 'h-10 w-10',
       },
     },

@@ -1,65 +1,84 @@
 @import 'tailwindcss';
 
 /* ─────────────────────────────────────────────────────────────
-   winandwin.club — Phase 0 design tokens (Two-System: Dashboard)
-   Style: "SaaS Mobile — High-Tech Boutique" (navy + sky-blue).
-   - primary  = sky-blue CTA  (#0369A1) — buttons, focus, links
-   - foreground = navy near-black (#020617)
-   - background = slate-50 (#F8FAFC)
-   The player game UI (apps/player) keeps its own atmosphere system.
+   winandwin.club design tokens. Every colour comes from the logo:
+   the gift box is four flat blocks tied with a ribbon.
+   - primary (raspberry): the ONE main action of a screen, focus, selection
+   - foreground (ink): text and strong neutral surfaces
+   - blocks (azure, amber, coral, ribbon): identity of games, prizes, data
+   Flat colour only: no gradients, glows or glass. The player app keeps
+   its own per-merchant atmospheres.
    ───────────────────────────────────────────────────────────── */
 @theme {
   /* Surfaces */
-  --color-background: #F8FAFC;
-  --color-foreground: #020617;
+  --color-background: #F5F6F8;
+  --color-foreground: #14172B;
   --color-card: #FFFFFF;
-  --color-card-foreground: #020617;
+  --color-card-foreground: #14172B;
   --color-popover: #FFFFFF;
-  --color-popover-foreground: #020617;
+  --color-popover-foreground: #14172B;
 
-  /* Brand */
-  --color-primary: #0369A1;
+  /* Actions */
+  --color-primary: #D11277;
+  --color-primary-hover: #B00D63;
   --color-primary-foreground: #FFFFFF;
-  --color-secondary: #F1F5F9;
-  --color-secondary-foreground: #0F172A;
-  --color-accent: #E0F2FE;
-  --color-accent-foreground: #0C4A6E;
-  --color-muted: #F1F5F9;
-  --color-muted-foreground: #64748B;
+  --color-secondary: #ECEEF3;
+  --color-secondary-foreground: #14172B;
+  --color-accent: #FDE9F3;
+  --color-accent-foreground: #96094F;
+  --color-muted: #ECEEF3;
+  --color-muted-foreground: #5A6078;
 
-  /* Feedback */
-  --color-destructive: #DC2626;
+  /* Feedback: -soft is the ground, -ink the text on it */
+  --color-destructive: #C62828;
   --color-destructive-foreground: #FFFFFF;
-  --color-success: #16A34A;
+  --color-destructive-soft: #FCEBEA;
+  --color-success: #14804A;
   --color-success-foreground: #FFFFFF;
-  --color-warning: #D97706;
+  --color-success-soft: #E3F5EB;
+  --color-warning: #9A5B00;
   --color-warning-foreground: #FFFFFF;
+  --color-warning-soft: #FFF1D9;
 
   /* Lines + focus */
-  --color-border: #E2E8F0;
-  --color-input: #CBD5E1;
-  --color-ring: #0369A1;
+  --color-border: #E1E4EB;
+  --color-input: #C6CBD8;
+  --color-ring: #D11277;
 
-  /* Brand swatches (for raw use in landing accents, charts, gradients) */
-  --color-navy: #0F172A;
-  --color-navy-soft: #1E293B;
-  --color-sky: #0369A1;
-  --color-sky-soft: #0EA5E9;
+  /* Logo blocks. The plain tone takes ink text (azure: white, large only);
+     -soft is the ground, -ink the text on it. */
+  --color-azure: #0B8FD0;
+  --color-azure-soft: #E2F2FB;
+  --color-azure-ink: #07608D;
+  --color-amber: #FFBD4F;
+  --color-amber-soft: #FFF1D9;
+  --color-amber-ink: #7A4A00;
+  --color-coral: #EA6468;
+  --color-coral-soft: #FDEBEB;
+  --color-coral-ink: #9C2F33;
+  --color-ribbon: #0BC4E2;
+  --color-ribbon-soft: #DDF7FB;
+  --color-ribbon-ink: #05626F;
+  --color-raspberry: #EE258D;
 
-  /* Geometry */
-  --radius: 0.75rem;
-  --radius-sm: 0.5rem;
-  --radius-lg: 1rem;
+  /* Geometry: controls 10px, cards 16px, big panels 24px, pills full */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
 
-  /* Elevation — shadcn-style, calm */
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.04);
+  /* Elevation: cards sit on a border; shadow means "floating" */
+  --shadow-xs: 0 1px 2px rgb(20 23 43 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(20 23 43 / 0.06);
+  --shadow-md: 0 6px 16px -6px rgb(20 23 43 / 0.14);
+  --shadow-lg: 0 18px 40px -16px rgb(20 23 43 / 0.24);
 
-  /* Type */
-  --font-sans: var(--font-jakarta), 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  /* Type: display for headings and big figures, sans for everything else */
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 body {
@@ -68,13 +87,42 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01';
 }
 
-/* Sharper headings — sit closer together than the geometric body type */
-h1, h2, h3, h4, h5, h6 {
-  letter-spacing: -0.015em;
+h1, h2, h3 {
+  font-family: var(--font-display);
   font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* Ticket edge: two notches cut in the sides, at --notch-y from the top.
+   For coupons and prizes only. The parent carries any drop shadow. */
+.ticket {
+  --notch: 10px;
+  --notch-y: 50%;
+  mask:
+    radial-gradient(circle var(--notch) at 0 var(--notch-y), #0000 98%, #000) 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% var(--notch-y), #0000 98%, #000) 100% / 51% 100% no-repeat;
+}
+
+/* Loading placeholder; give it the size of what it stands for. */
+.skeleton {
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
+  animation: skeleton 1.4s ease-in-out infinite;
+}
+@keyframes skeleton {
+  50% { opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 html { scroll-behavior: smooth; }

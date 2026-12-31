@@ -1,19 +1,18 @@
 import type { Metadata, Viewport } from 'next'
-import { Plus_Jakarta_Sans } from 'next/font/google'
+import { Bricolage_Grotesque, Instrument_Sans } from 'next/font/google'
 import Script from 'next/script'
 import './globals.css'
 
-const jakarta = Plus_Jakarta_Sans({
+// Two variable fonts, one file each: display for headings, sans for the rest.
+const bricolage = Bricolage_Grotesque({
   subsets: ['latin'],
-  // Was 300/400/500/600/700/800 — six weights ≈ 150 KB. In practice we
-  // render body at 400, medium UI at 600, and headings at 700. Cutting
-  // the other three cuts the font payload roughly in half without any
-  // visible change.
-  weight: ['400', '600', '700'],
-  variable: '--font-jakarta',
+  variable: '--font-bricolage',
   display: 'swap',
-  preload: true,
-  fallback: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+})
+const instrument = Instrument_Sans({
+  subsets: ['latin'],
+  variable: '--font-instrument',
+  display: 'swap',
 })
 
 const SITE_URL = 'https://winandwin.club'
@@ -102,8 +101,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F8FAFC' },
-    { media: '(prefers-color-scheme: dark)', color: '#0F172A' },
+    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
+    { media: '(prefers-color-scheme: dark)', color: '#14172B' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -183,13 +182,6 @@ const SOFTWARE_JSONLD = {
     'Custom branding',
     'Multi-language (English, French, Spanish, Arabic)',
   ],
-  aggregateRating: {
-    '@type': 'AggregateRating',
-    ratingValue: '4.8',
-    reviewCount: '500',
-    bestRating: '5',
-    worstRating: '1',
-  },
 }
 
 // JSON-LD FAQPage — mirrors the 15-question grouped FAQ shipped in the
@@ -224,13 +216,11 @@ const FAQ_JSONLD = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={jakarta.variable}>
+    <html lang="fr" className={`${bricolage.variable} ${instrument.variable}`}>
       <head>
         {/* API host is on Cloudflare Workers — DNS + TLS handshake in parallel with HTML parse. */}
         <link rel="preconnect" href="https://winandwin-api.douimiotmane.workers.dev" />
         <link rel="dns-prefetch" href="https://winandwin-api.douimiotmane.workers.dev" />
-        {/* Logo is above-the-fold on every page — preload avoids a second RTT on first paint. */}
-        <link rel="preload" as="image" href="/logo.png" />
       </head>
       <body className="min-h-screen font-sans antialiased">
         {children}

@@ -1,15 +1,13 @@
 import * as React from 'react'
 import { cn } from '../lib/utils'
 
-// Card — calmer shadcn-style surface: very light border, subtle elevation that
-// firms up on hover. The default keeps `shadow` so any direct className override
-// (e.g. shadow-none) still wins via tailwind-merge.
+// Card — flat white surface on a border. Shadows are for floating layers only.
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
-        'rounded-xl border border-border bg-card text-card-foreground shadow-sm transition-shadow duration-200',
+        'rounded-xl border border-border bg-card text-card-foreground',
         className,
       )}
       {...props}
@@ -29,7 +27,7 @@ const CardTitle = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivE
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('text-base font-semibold leading-none tracking-tight', className)}
+      className={cn('font-display text-lg font-bold leading-tight tracking-tight', className)}
       {...props}
     />
   ),
