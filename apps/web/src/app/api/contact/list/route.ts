@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db'
+import { isAdminRequest } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
+  if (!(await isAdminRequest())) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   try {
     const db = getDb()
     const rows = await db.execute(

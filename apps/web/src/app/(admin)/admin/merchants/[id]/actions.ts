@@ -1,9 +1,15 @@
 'use server'
 
+import { isAdminRequest } from '@/lib/session'
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787'
 const ADMIN_KEY = process.env.ADMIN_API_KEY || ''
 
 export async function changeMerchantTier(merchantId: string, tier: string) {
+  if (!(await isAdminRequest())) {
+    return { success: false, message: 'Admin access required' }
+  }
+
   try {
     const res = await fetch(`${API_BASE}/api/v1/admin/merchants/${merchantId}`, {
       method: 'PATCH',

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isAdminRequest } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,6 +14,13 @@ const ADMIN_KEY = process.env.ADMIN_API_KEY || ''
  * /api/admin/merchants/123 → GET ${API_BASE}/api/v1/admin/merchants/123
  */
 async function proxyRequest(request: NextRequest, params: Promise<{ path: string[] }>) {
+  if (!(await isAdminRequest())) {
+    return NextResponse.json(
+      { success: false, error: { code: 'FORBIDDEN', message: 'Admin access required' } },
+      { status: 403 },
+    )
+  }
+
   const { path } = await params
   const apiPath = `/api/v1/admin/${path.join('/')}`
   const url = new URL(apiPath, API_BASE)

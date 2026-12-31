@@ -49,3 +49,13 @@ export async function requireSessionWithMerchant() {
   const { merchantId, isAdmin } = await getUserInfo(session.user.id)
   return { session, merchantId, isAdmin }
 }
+
+/**
+ * True when the current request comes from a signed-in admin. Layout guards
+ * don't protect route handlers or server actions: each of them must call this.
+ */
+export async function isAdminRequest(): Promise<boolean> {
+  const session = await getSession()
+  if (!session) return false
+  return (await getUserInfo(session.user.id)).isAdmin
+}

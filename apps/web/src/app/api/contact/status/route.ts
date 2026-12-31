@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db'
+import { isAdminRequest } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
 const VALID_STATUSES = ['new', 'contacted', 'converted', 'rejected'] as const
 
 export async function PATCH(request: NextRequest) {
+  if (!(await isAdminRequest())) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   let body: { id: string; status: string }
 
   try {
