@@ -32,7 +32,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <AppLangProvider>
-      <MerchantProvider merchantId={merchantId ?? ''} merchantTier={merchantTier}>
+      <MerchantProvider
+        merchantId={merchantId ?? ''}
+        merchantTier={merchantTier}
+        merchantSlug={merchantSlug}
+      >
         <DashboardShell
           user={session.user}
           merchantName={merchantName}

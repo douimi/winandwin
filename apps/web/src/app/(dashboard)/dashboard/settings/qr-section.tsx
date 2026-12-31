@@ -1,77 +1,89 @@
 'use client'
 
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@winandwin/ui'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useApp } from '@/lib/i18n/app-lang-context'
+import { getPlayerUrl, getQrImageUrl } from '@/lib/player-url'
 
 interface Props {
   merchantSlug: string
+  /** Show the link of this game; omit for the merchant's main link */
+  gameId?: string
+  /** The game is not active, so its link does not work yet */
+  inactive?: boolean
 }
 
-export function QRSection({ merchantSlug }: Props) {
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
-  const playerUrl = `${process.env.NEXT_PUBLIC_PLAYER_URL || 'http://localhost:3001'}/${merchantSlug}`
+export function QRSection({ merchantSlug, gameId, inactive }: Props) {
+  const { lang } = useApp()
+  const fr = lang === 'fr'
+  const [copied, setCopied] = useState(false)
+  const playerUrl = getPlayerUrl(merchantSlug, gameId)
+  const filename = gameId ? `qr-${merchantSlug}-${gameId.slice(0, 8)}` : `qr-${merchantSlug}`
 
-  useEffect(() => {
-    // Fetch QR as PNG from our API route
-    fetch(`/api/qr/${merchantSlug}?format=png`)
-      .then((res) => res.blob())
-      .then((blob) => {
-        setQrDataUrl(URL.createObjectURL(blob))
-      })
-      .catch(() => {
-        // silently fail — QR preview not critical
-      })
-  }, [merchantSlug])
-
-  function downloadQR(format: 'png' | 'svg') {
-    const a = document.createElement('a')
-    a.href = `/api/qr/${merchantSlug}?format=${format}`
-    a.download = `qr-${merchantSlug}.${format}`
-    a.click()
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(playerUrl)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard blocked: the link is displayed above and can be selected
+    }
   }
+
+  const title = gameId
+    ? fr
+      ? 'Lien et QR code de ce jeu'
+      : 'Link and QR code for this game'
+    : fr
+      ? 'Lien principal et QR code'
+      : 'Main link and QR code'
+
+  const help = gameId
+    ? fr
+      ? 'Ce lien ouvre toujours ce jeu, même si vous en créez ou activez d’autres.'
+      : 'This link always opens this game, even if you create or activate others.'
+    : fr
+      ? 'Ce lien ouvre le jeu marqué « Lien principal » dans la page Jeux. Vous pouvez en changer sans réimprimer le QR code.'
+      : 'This link opens the game marked "Main link" on the Games page. You can switch games without reprinting the QR code.'
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>QR Code & Game Link</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent>
         <div className="flex flex-col items-center gap-4 sm:flex-row">
-          {/* QR Preview */}
-          <div className="flex h-48 w-48 items-center justify-center rounded-lg border bg-white p-2">
-            {qrDataUrl ? (
-              <img src={qrDataUrl} alt="QR Code" className="h-full w-full" />
-            ) : (
-              <span className="text-sm text-muted-foreground">Loading...</span>
-            )}
+          <div className="h-48 w-48 shrink-0 rounded-lg border bg-white p-2">
+            <img
+              src={getQrImageUrl(merchantSlug, 'png', gameId)}
+              alt="QR code"
+              className="h-full w-full"
+            />
           </div>
 
-          <div className="flex-1 space-y-3">
-            <div>
-              <p className="text-sm font-medium">Player Game URL</p>
-              <p className="mt-1 rounded-md bg-muted px-3 py-2 font-mono text-sm">
-                {playerUrl}
+          <div className="min-w-0 flex-1 space-y-3">
+            <p className="break-all rounded-md bg-muted px-3 py-2 font-mono text-sm">{playerUrl}</p>
+            {inactive && (
+              <p className="text-sm text-amber-800">
+                {fr
+                  ? 'Ce jeu n’est pas actif : activez-le pour que le lien fonctionne.'
+                  : 'This game is not active: activate it for the link to work.'}
               </p>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Print this QR code on table tents, posters, receipts, or stickers. When customers scan
-              it, they&apos;ll land directly on your game page.
-            </p>
-            <div className="flex gap-3">
-              <Button variant="outline" size="sm" onClick={() => downloadQR('png')}>
-                Download PNG (1024px)
+            )}
+            <p className="text-xs text-muted-foreground">{help}</p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild variant="outline" size="sm">
+                <a href={getQrImageUrl(merchantSlug, 'png', gameId)} download={`${filename}.png`}>
+                  {fr ? 'Télécharger PNG' : 'Download PNG'}
+                </a>
               </Button>
-              <Button variant="outline" size="sm" onClick={() => downloadQR('svg')}>
-                Download SVG (vector)
+              <Button asChild variant="outline" size="sm">
+                <a href={getQrImageUrl(merchantSlug, 'svg', gameId)} download={`${filename}.svg`}>
+                  {fr ? 'Télécharger SVG' : 'Download SVG'}
+                </a>
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  navigator.clipboard.writeText(playerUrl)
-                }}
-              >
-                Copy Link
+              <Button type="button" variant="outline" size="sm" onClick={copyLink}>
+                {copied ? (fr ? 'Copié !' : 'Copied!') : fr ? 'Copier le lien' : 'Copy link'}
               </Button>
             </div>
           </div>

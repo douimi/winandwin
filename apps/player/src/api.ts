@@ -9,8 +9,18 @@ export class GameApiError extends Error {
   }
 }
 
-export async function fetchGameConfig(slug: string) {
-  const res = await fetch(`${API_BASE}/api/v1/play/${slug}`)
+/** Build a play URL. `gameId` targets one game; without it the API serves the merchant's main game. */
+function playUrl(slug: string, path: string, params: Record<string, string | null | undefined>) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value)
+  }
+  const qs = query.toString()
+  return `${API_BASE}/api/v1/play/${slug}${path}${qs ? `?${qs}` : ''}`
+}
+
+export async function fetchGameConfig(slug: string, gameId?: string | null) {
+  const res = await fetch(playUrl(slug, '', { game: gameId }))
   const json = await res.json()
   if (!json.success) {
     throw new GameApiError(
@@ -27,8 +37,9 @@ export async function spinGame(
   completedActions: string[],
   testMode = false,
   hardwareId?: string,
+  gameId?: string | null,
 ) {
-  const url = `${API_BASE}/api/v1/play/${slug}/spin${testMode ? '?testmode=unlimited' : ''}`
+  const url = playUrl(slug, '/spin', { game: gameId, testmode: testMode ? 'unlimited' : null })
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -39,10 +50,13 @@ export async function spinGame(
   return json.data
 }
 
-export async function fetchPlayerState(slug: string, fingerprintId: string, hardwareId?: string) {
-  let url = `${API_BASE}/api/v1/play/${slug}/state?fingerprintId=${encodeURIComponent(fingerprintId)}`
-  if (hardwareId) url += `&hardwareId=${encodeURIComponent(hardwareId)}`
-  const res = await fetch(url)
+export async function fetchPlayerState(
+  slug: string,
+  fingerprintId: string,
+  hardwareId?: string,
+  gameId?: string | null,
+) {
+  const res = await fetch(playUrl(slug, '/state', { fingerprintId, hardwareId, game: gameId }))
   const json = await res.json()
   if (!json.success) return null
   return json.data

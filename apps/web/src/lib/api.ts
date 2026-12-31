@@ -244,6 +244,7 @@ export async function updateMerchant(
     cooldownHours: number
     maxWinsPerPeriod: number
     winPeriodDays: number
+    defaultGameId: string
     address: {
       street: string
       city: string
@@ -272,6 +273,8 @@ export interface GameWithStats {
   totalPlays: number
   totalWins: number
   prizes: number
+  /** True for the game currently served on the merchant's main URL */
+  isMain?: boolean
   createdAt: string
 }
 

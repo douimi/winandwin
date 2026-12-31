@@ -15,9 +15,10 @@ import {
   type PrizeDetail,
   type UpdateGamePayload,
 } from '@/lib/api'
-import { useMerchantTier } from '@/lib/merchant-context'
+import { useMerchantSlug, useMerchantTier } from '@/lib/merchant-context'
 import { useApp } from '@/lib/i18n/app-lang-context'
 import { hasFeature } from '@/lib/tier-features'
+import { QRSection } from '../../settings/qr-section'
 
 const GAME_TYPE_LABELS: Record<string, { label: string; icon: string }> = {
   wheel: { label: 'Wheel of Fortune', icon: '🎡' },
@@ -118,6 +119,7 @@ export default function GameDetailPage() {
   const params = useParams()
   const router = useRouter()
   const tier = useMerchantTier()
+  const merchantSlug = useMerchantSlug()
   const gameId = params.id as string
 
   const [game, setGame] = useState<GameDetail | null>(null)
@@ -454,6 +456,10 @@ export default function GameDetailPage() {
           </Button>
         </div>
       </form>
+
+      {merchantSlug && (
+        <QRSection merchantSlug={merchantSlug} gameId={gameId} inactive={game.status !== 'active'} />
+      )}
 
       {/* Prizes */}
       <Card>

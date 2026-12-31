@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
-import { eq, count } from 'drizzle-orm'
-import { merchants, users } from '@winandwin/db/schema'
+import { and, eq, count } from 'drizzle-orm'
+import { games, merchants, users } from '@winandwin/db/schema'
 import { createMerchantSchema, paginationSchema, merchantCategorySchema } from '@winandwin/shared/validators'
 import { z } from 'zod'
 import type { AppEnv } from '../types'
@@ -27,6 +27,7 @@ const updateMerchantSchema = z.object({
   cooldownHours: z.number().int().min(1).max(720).optional(),
   maxWinsPerPeriod: z.number().int().min(1).max(100).optional(),
   winPeriodDays: z.number().int().min(1).max(90).optional(),
+  defaultGameId: z.string().min(1).optional(),
   address: z
     .object({
       street: z.string().max(200),
@@ -226,6 +227,21 @@ merchantsRouter.patch('/:id', async (c) => {
     if (parsed.data.cooldownHours !== undefined) updates.cooldownHours = parsed.data.cooldownHours
     if (parsed.data.maxWinsPerPeriod !== undefined) updates.maxWinsPerPeriod = parsed.data.maxWinsPerPeriod
     if (parsed.data.winPeriodDays !== undefined) updates.winPeriodDays = parsed.data.winPeriodDays
+
+    if (parsed.data.defaultGameId !== undefined) {
+      const game = await db
+        .select({ id: games.id })
+        .from(games)
+        .where(and(eq(games.id, parsed.data.defaultGameId), eq(games.merchantId, id)))
+        .limit(1)
+      if (game.length === 0) {
+        return c.json(
+          { success: false, error: { code: 'NOT_FOUND', message: 'Game not found' } },
+          404,
+        )
+      }
+      updates.defaultGameId = parsed.data.defaultGameId
+    }
 
     if (Object.keys(updates).length === 0) {
       return c.json(

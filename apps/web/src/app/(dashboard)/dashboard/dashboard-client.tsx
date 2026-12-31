@@ -337,8 +337,8 @@ function getQuickStartSteps(lang: 'fr' | 'en') {
       },
       {
         title: 'Télécharger le QR code',
-        description: 'Récupérez votre QR code unique depuis Paramètres.',
-        href: '/dashboard/settings',
+        description: 'Chaque jeu a son lien et son QR code, à récupérer depuis Jeux.',
+        href: '/dashboard/games',
       },
       {
         title: 'Placer le QR chez vous',
@@ -358,8 +358,8 @@ function getQuickStartSteps(lang: 'fr' | 'en') {
     },
     {
       title: 'Download QR code',
-      description: 'Get your unique QR code from Settings.',
-      href: '/dashboard/settings',
+      description: 'Each game has its own link and QR code, available from Games.',
+      href: '/dashboard/games',
     },
     {
       title: 'Place QR at your business',

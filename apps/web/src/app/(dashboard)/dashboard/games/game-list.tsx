@@ -3,12 +3,11 @@
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@winandwin/ui'
 import { Box, Disc, Gamepad2, type LucideIcon, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchGames, type GameWithStats } from '@/lib/api'
-import { useMerchantId } from '@/lib/merchant-context'
+import { fetchGames, type GameWithStats, updateGame, updateMerchant } from '@/lib/api'
+import { getPlayerUrl, getQrImageUrl } from '@/lib/player-url'
+import { useMerchantId, useMerchantSlug } from '@/lib/merchant-context'
 import { useApp } from '@/lib/i18n/app-lang-context'
 import type { AppText } from '@/lib/i18n/app-text'
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8787'
 
 // Visual identity per game type. Labels live in the app text bundle so the
 // tile subtitles switch on FR/EN.
@@ -28,6 +27,8 @@ const STATUS_STYLES: Record<string, string> = {
 export function GameList() {
   const { txt, lang } = useApp()
   const merchantId = useMerchantId()
+  const merchantSlug = useMerchantSlug()
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const [games, setGames] = useState<GameWithStats[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -74,6 +75,10 @@ export function GameList() {
     pause: lang === 'fr' ? 'Mettre en pause' : 'Pause',
     resume: lang === 'fr' ? 'Reprendre' : 'Resume',
     activate: lang === 'fr' ? 'Activer' : 'Activate',
+    copyLink: lang === 'fr' ? 'Copier le lien' : 'Copy link',
+    copied: lang === 'fr' ? 'Copié !' : 'Copied!',
+    main: lang === 'fr' ? 'Lien principal' : 'Main link',
+    setMain: lang === 'fr' ? 'Utiliser pour le lien principal' : 'Use for main link',
   }
 
   if (loading) {
@@ -115,16 +120,31 @@ export function GameList() {
   async function toggleStatus(gameId: string, currentStatus: string) {
     const newStatus = currentStatus === 'active' ? 'paused' : 'active'
     try {
-      await fetch(`${API_BASE}/api/v1/games/${gameId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
-      })
-      setGames((prev) =>
-        prev.map((g) => (g.id === gameId ? { ...g, status: newStatus } : g)),
-      )
+      await updateGame(gameId, { status: newStatus })
+      // Reload: pausing or activating a game can change which one is main
+      setGames(await fetchGames(merchantId))
     } catch {
       setError(txt.commonError)
+    }
+  }
+
+  async function setMainGame(gameId: string) {
+    try {
+      await updateMerchant(merchantId, { defaultGameId: gameId })
+      setGames(await fetchGames(merchantId))
+    } catch {
+      setError(txt.commonError)
+    }
+  }
+
+  async function copyLink(gameId: string) {
+    if (!merchantSlug) return
+    try {
+      await navigator.clipboard.writeText(getPlayerUrl(merchantSlug, gameId))
+      setCopiedId(gameId)
+      setTimeout(() => setCopiedId((id) => (id === gameId ? null : id)), 2000)
+    } catch {
+      // Clipboard blocked: the link stays readable on the game page
     }
   }
 
@@ -145,8 +165,8 @@ export function GameList() {
               : actionLabels.activate
 
         return (
-          <a key={game.id} href={`/dashboard/games/${game.id}`} className="block">
-            <Card className="cursor-pointer transition-shadow hover:shadow-md">
+          <Card key={game.id} className="transition-shadow hover:shadow-md">
+            <a href={`/dashboard/games/${game.id}`} className="block">
               <CardHeader className="flex flex-row items-center justify-between pb-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <div
@@ -159,11 +179,18 @@ export function GameList() {
                     <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
                   </div>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusClass}`}
-                >
-                  {statusLabel}
-                </span>
+                <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                  {game.isMain && (
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">
+                      {actionLabels.main}
+                    </span>
+                  )}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusClass}`}
+                  >
+                    {statusLabel}
+                  </span>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between gap-3">
@@ -199,8 +226,28 @@ export function GameList() {
                   </Button>
                 </div>
               </CardContent>
-            </Card>
-          </a>
+            </a>
+            {merchantSlug && (
+              <div className="flex flex-wrap gap-2 border-t border-border px-6 py-3">
+                <Button size="sm" variant="outline" onClick={() => copyLink(game.id)}>
+                  {copiedId === game.id ? actionLabels.copied : actionLabels.copyLink}
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <a
+                    href={getQrImageUrl(merchantSlug, 'png', game.id)}
+                    download={`qr-${merchantSlug}-${game.id.slice(0, 8)}.png`}
+                  >
+                    QR code
+                  </a>
+                </Button>
+                {game.status === 'active' && !game.isMain && (
+                  <Button size="sm" variant="outline" onClick={() => setMainGame(game.id)}>
+                    {actionLabels.setMain}
+                  </Button>
+                )}
+              </div>
+            )}
+          </Card>
         )
       })}
     </div>

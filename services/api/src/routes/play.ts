@@ -1,17 +1,21 @@
 import { Hono } from 'hono'
 import { eq, and, sql, gte, or, isNull } from 'drizzle-orm'
-import { merchants, games, prizes, players, gamePlays, coupons, ctas } from '@winandwin/db/schema'
+import { merchants, prizes, players, gamePlays, coupons, ctas } from '@winandwin/db/schema'
 import {
   calculateCouponDates,
   determineGameOutcome,
   generateCouponCode,
   type PrizeConfig,
 } from '../lib/game-engine'
+import { resolveActiveGame } from '../lib/active-game'
 import { sendCouponEmail } from '../lib/email'
 import { getTierLimits } from '../lib/tier-limits'
 import type { AppEnv } from '../types'
 
 export const playRouter = new Hono<AppEnv>()
+
+// All play routes accept ?game=<id> to target one game of the merchant;
+// without it they use the merchant's main game (see resolveActiveGame).
 
 // GET /api/v1/play/:slug — Get game config for a merchant
 playRouter.get('/:slug', async (c) => {
@@ -43,10 +47,7 @@ playRouter.get('/:slug', async (c) => {
     }
 
     // Get active game with prizes
-    const activeGame = await db.query.games.findFirst({
-      where: and(eq(games.merchantId, merchantData.id), eq(games.status, 'active')),
-      with: { prizes: true },
-    })
+    const activeGame = await resolveActiveGame(db, merchantData, c.req.query('game'))
 
     if (!activeGame) {
       return c.json(
@@ -166,9 +167,7 @@ playRouter.get('/:slug/state', async (c) => {
     const merchantData = merchantResult[0]!
 
     // Get active game
-    const activeGame = await db.query.games.findFirst({
-      where: and(eq(games.merchantId, merchantData.id), eq(games.status, 'active')),
-    })
+    const activeGame = await resolveActiveGame(db, merchantData, c.req.query('game'))
 
     if (!activeGame) {
       return c.json(
@@ -440,10 +439,7 @@ playRouter.post('/:slug/spin', async (c) => {
     }
 
     // Step b: Get active game with prizes
-    const activeGame = await db.query.games.findFirst({
-      where: and(eq(games.merchantId, merchantData.id), eq(games.status, 'active')),
-      with: { prizes: true },
-    })
+    const activeGame = await resolveActiveGame(db, merchantData, c.req.query('game'))
 
     if (!activeGame) {
       return c.json(

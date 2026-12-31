@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { eq, and, sql } from 'drizzle-orm'
 import { games, prizes, merchants } from '@winandwin/db/schema'
 import { createGameSchema, addPrizeSchema } from '@winandwin/shared/validators'
+import { pickMainGame, resolveActiveGame } from '../lib/active-game'
 import { getTierLimits } from '../lib/tier-limits'
 import type { AppEnv } from '../types'
 
@@ -18,8 +19,20 @@ gamesRouter.get('/', async (c) => {
     const gameList = await db.query.games.findMany({
       where: conditions,
       with: { prizes: true },
-      orderBy: (games, { desc }) => [desc(games.createdAt)],
+      orderBy: (games, { desc }) => [desc(games.createdAt), desc(games.id)],
     })
+
+    // Flag the game currently served on the merchant's main URL
+    let mainGameId: string | undefined
+    if (merchantId) {
+      const merchant = await db
+        .select({ defaultGameId: merchants.defaultGameId })
+        .from(merchants)
+        .where(eq(merchants.id, merchantId))
+        .limit(1)
+      const activeOldestFirst = gameList.filter((g) => g.status === 'active').reverse()
+      mainGameId = pickMainGame(activeOldestFirst, merchant[0]?.defaultGameId ?? null)?.id
+    }
 
     // Flatten for list view: return prize count instead of full prize objects
     const data = gameList.map((game) => ({
@@ -30,6 +43,7 @@ gamesRouter.get('/', async (c) => {
       totalPlays: 0,
       totalWins: 0,
       prizes: game.prizes.length,
+      isMain: game.id === mainGameId,
       createdAt: game.createdAt,
     }))
 
@@ -231,6 +245,23 @@ gamesRouter.patch('/:id', async (c) => {
         { success: false, error: { code: 'VALIDATION_ERROR', message: 'No fields to update' } },
         400,
       )
+    }
+
+    // Pin the main URL before activating a game, so that a merchant who never
+    // chose a main game keeps the current one instead of switching silently.
+    if (updates.status === 'active' && existing[0]!.status !== 'active') {
+      const merchant = await db
+        .select({ id: merchants.id, defaultGameId: merchants.defaultGameId })
+        .from(merchants)
+        .where(eq(merchants.id, existing[0]!.merchantId))
+        .limit(1)
+      if (merchant[0] && !merchant[0].defaultGameId) {
+        const current = await resolveActiveGame(db, merchant[0])
+        await db
+          .update(merchants)
+          .set({ defaultGameId: current?.id ?? id })
+          .where(eq(merchants.id, merchant[0].id))
+      }
     }
 
     const result = await db

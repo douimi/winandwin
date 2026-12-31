@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import QRCode from 'qrcode'
-
-const PLAYER_BASE_URL = process.env.NEXT_PUBLIC_PLAYER_URL || 'http://localhost:3001'
+import { getPlayerUrl } from '@/lib/player-url'
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
-  const url = `${PLAYER_BASE_URL}/${slug}`
+  // ?game=<id> encodes the link of one specific game instead of the main URL
+  const gameId = _request.nextUrl.searchParams.get('game')
+  if (gameId && !/^[\w-]{1,64}$/.test(gameId)) {
+    return NextResponse.json({ error: 'Invalid game id' }, { status: 400 })
+  }
+  const url = getPlayerUrl(slug, gameId)
+  const filename = gameId ? `qr-${slug}-${gameId.slice(0, 8)}` : `qr-${slug}`
 
   const format = _request.nextUrl.searchParams.get('format') || 'png'
 
@@ -21,7 +26,7 @@ export async function GET(
     return new NextResponse(svg, {
       headers: {
         'Content-Type': 'image/svg+xml',
-        'Content-Disposition': `inline; filename="qr-${slug}.svg"`,
+        'Content-Disposition': `inline; filename="${filename}.svg"`,
       },
     })
   }
@@ -36,7 +41,7 @@ export async function GET(
   return new NextResponse(buffer as unknown as BodyInit, {
     headers: {
       'Content-Type': 'image/png',
-      'Content-Disposition': `inline; filename="qr-${slug}.png"`,
+      'Content-Disposition': `inline; filename="${filename}.png"`,
     },
   })
 }

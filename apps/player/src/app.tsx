@@ -66,6 +66,9 @@ function withTimeout<T>(promise: Promise<T>, ms = 10_000): Promise<T> {
 /** Dev/test mode: add ?testmode=unlimited to bypass daily limits */
 const IS_TEST_MODE = new URLSearchParams(window.location.search).get('testmode') === 'unlimited'
 
+/** Game targeted by the link (/slug?game=<id>); null = the merchant's main game */
+const REQUESTED_GAME_ID = new URLSearchParams(window.location.search).get('game')
+
 /** Check localStorage for a pending CTA action (user returned from external site) */
 function checkPendingAction(slug: string): string | null {
   try {
@@ -232,8 +235,8 @@ export function App() {
         // Fetch game config and player state in parallel (with timeout)
         const [gameConfig, state] = await withTimeout(
           Promise.all([
-            fetchGameConfig(slug),
-            fetchPlayerState(slug, fp, hw),
+            fetchGameConfig(slug, REQUESTED_GAME_ID),
+            fetchPlayerState(slug, fp, hw, REQUESTED_GAME_ID),
           ]),
         )
         if (cancelled) return
@@ -346,7 +349,7 @@ export function App() {
     setSpinning(true)
 
     withTimeout(
-      spinGame(slug, fingerprintId, actions, IS_TEST_MODE, hardwareId ?? undefined),
+      spinGame(slug, fingerprintId, actions, IS_TEST_MODE, hardwareId ?? undefined, config.game.id),
     ).then((spinResult) => {
       setResult(spinResult)
 
@@ -401,7 +404,7 @@ export function App() {
     try {
       // Fetch result from API BEFORE animation (with timeout)
       const spinResult = await withTimeout(
-        spinGame(slug, fingerprintId, completedActions, IS_TEST_MODE, hardwareId ?? undefined),
+        spinGame(slug, fingerprintId, completedActions, IS_TEST_MODE, hardwareId ?? undefined, config.game.id),
       )
       setResult(spinResult)
 

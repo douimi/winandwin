@@ -1,5 +1,15 @@
 import { relations } from 'drizzle-orm'
-import { boolean, integer, jsonb, pgEnum, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core'
+import {
+  type AnyPgColumn,
+  boolean,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core'
 import { coupons } from './coupons'
 import { ctas } from './ctas'
 import { games } from './games'
@@ -65,6 +75,10 @@ export const merchants = pgTable('merchants', {
   customColor1: varchar('custom_color1', { length: 7 }),
   customColor2: varchar('custom_color2', { length: 7 }),
   customColor3: varchar('custom_color3', { length: 7 }),
+  /** Game served on the main URL (/slug). Other games use /slug?game=<id>. */
+  defaultGameId: text('default_game_id').references((): AnyPgColumn => games.id, {
+    onDelete: 'set null',
+  }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
