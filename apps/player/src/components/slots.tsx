@@ -1,232 +1,160 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { buzz, prefersReducedMotion } from '../lib/feel'
 import { useT } from '../lib/i18n'
+import type { GameProps, SpinResult } from '../types'
+import { PrizeList } from './prize-list'
 
-interface SlotsProps {
-  prizes: { id: string; name: string; emoji?: string }[]
-  branding: { primaryColor: string; secondaryColor: string }
-  spinning: boolean
-  onSpin: () => void
-  onSpinComplete: (targetIndex: number) => void
-  targetIndex: number | null
-  merchantLogo?: string
-}
+const MISS_SYMBOLS = ['🍒', '🔔', '💎', '⭐', '🍋']
+const REELS = [0, 1, 2]
+/** Symbols per second at full speed */
+const SPEED = 26
+const HOLD_MS = 950
 
-const MISS_SYMBOLS = ['\uD83C\uDF52', '\uD83D\uDD14', '\uD83D\uDC8E', '\u2B50', '7\uFE0F\u20E3']
-const REEL_SIZE = 20
-const SPIN_DURATION = 3000
+const symbolOf = (prize?: { emoji?: string }) => prize?.emoji || '🎁'
 
-function buildReelSymbols(
-  prizes: { id: string; name: string; emoji?: string }[],
-): string[] {
-  const symbols: string[] = []
-  for (const p of prizes) {
-    symbols.push(p.emoji || '\uD83C\uDF81')
-  }
-  for (const m of MISS_SYMBOLS) {
-    symbols.push(m)
-  }
-  // Fill up to REEL_SIZE by repeating
-  const pool = [...symbols]
-  while (symbols.length < REEL_SIZE) {
-    symbols.push(pool[symbols.length % pool.length]!)
-  }
-  return symbols
-}
-
-function shuffleArray<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
+function shuffle<T>(items: T[]): T[] {
+  const list = [...items]
+  for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j]!, a[i]!]
+    ;[list[i], list[j]] = [list[j]!, list[i]!]
   }
-  return a
+  return list
 }
 
-export function Slots({
-  prizes,
-  branding,
-  spinning,
-  onSpin,
-  onSpinComplete,
-  targetIndex,
-  merchantLogo,
-}: SlotsProps) {
+/** Three equal symbols for a win, three different ones for a loss: never an "almost". */
+function finalSymbols(prizes: GameProps['prizes'], result: SpinResult): string[] {
+  if (result.outcome === 'win') {
+    const symbol = symbolOf(prizes.find((p) => p.name === result.prize?.name) ?? result.prize)
+    return [symbol, symbol, symbol]
+  }
+  return shuffle(MISS_SYMBOLS).slice(0, 3)
+}
+
+export function Slots({ prizes, spinning, result, onPlay, onDone }: GameProps) {
   const t = useT()
-  const hasSpun = useRef(false)
-  const [reelSymbols] = useState(() => {
-    const base = buildReelSymbols(prizes)
-    return [shuffleArray(base), shuffleArray(base), shuffleArray(base)]
+  const [strips] = useState(() => {
+    const symbols = [...new Set([...prizes.map(symbolOf), ...MISS_SYMBOLS])]
+    return REELS.map(() => shuffle(symbols))
   })
-  const [reelOffsets, setReelOffsets] = useState([0, 0, 0])
-  const [stopped, setStopped] = useState([false, false, false])
-  const [finalSymbols, setFinalSymbols] = useState<string[]>([])
-  const animRef = useRef<number | null>(null)
-  const startTimeRef = useRef(0)
+  const length = strips[0]!.length
+  const reels = useRef<(HTMLDivElement | null)[]>([])
+  const positions = useRef([0, 0, 0])
+  const latest = useRef({ result, onDone })
+  latest.current = { result, onDone }
+  const [won, setWon] = useState(false)
 
-  // Reset hasSpun when not spinning (allows replay after try again)
-  useEffect(() => {
-    if (!spinning && targetIndex === null) {
-      hasSpun.current = false
-      setStopped([false, false, false])
-      setFinalSymbols([])
-    }
-  }, [spinning, targetIndex])
-
-  function handlePull() {
-    if (spinning || hasSpun.current) return
-    hasSpun.current = true
-    onSpin()
+  // Each strip is printed twice and slides down; `position` counts symbols
+  function paint(reel: number) {
+    const el = reels.current[reel]
+    const offset = ((positions.current[reel]! % length) + length) % length
+    if (el) el.style.transform = `translateY(${((offset - length) / (length * 2 + 3)) * 100}%)`
   }
 
-  // When targetIndex is set, run the animation
   useEffect(() => {
-    if (!spinning || targetIndex === null) return
+    REELS.forEach(paint)
+    if (!spinning) return
+    let frame = 0
+    let timer = 0
+    const start = performance.now()
+    let previous = start
+    let speed = 0
+    let stops: { from: number; distance: number; duration: number }[] | null = null
+    let brakedAt = 0
+    const stopped = new Set<number>()
 
-    // Determine win/lose and which emoji to show
-    const isWin = targetIndex < prizes.length
-    let winEmoji = ''
-    if (isWin) {
-      winEmoji = prizes[targetIndex]?.emoji || '\uD83C\uDF81'
+    const finish = () => {
+      const win = latest.current.result?.outcome === 'win'
+      setWon(win)
+      if (win) buzz([30, 50, 80])
+      timer = window.setTimeout(() => latest.current.onDone(), HOLD_MS)
     }
 
-    // Pick final symbols for each reel
-    const finals: string[] = []
-    if (isWin) {
-      finals.push(winEmoji, winEmoji, winEmoji)
-    } else {
-      // Make sure they don't all match
-      const pool = [...MISS_SYMBOLS]
-      finals.push(pool[0]!, pool[1]!, pool[2]!)
-    }
-    setFinalSymbols(finals)
+    const planStops = (answer: SpinResult) =>
+      finalSymbols(prizes, answer).map((symbol, reel) => {
+        // The middle row shows strip[(length - position + 1) % length]
+        const goal = length + 1 - strips[reel]!.indexOf(symbol)
+        const from = positions.current[reel]!
+        const rest = (((goal - from) % length) + length) % length
+        const distance = rest + length * Math.ceil((14 + reel * 13) / length)
+        return { from, distance, duration: (2000 * distance) / SPEED }
+      })
 
-    // Animate reels
-    const speeds = [0.15, 0.12, 0.1] // reel speed (lower = faster)
-    const stopDelays = [SPIN_DURATION * 0.5, SPIN_DURATION * 0.7, SPIN_DURATION]
-    startTimeRef.current = performance.now()
-
-    function animate(now: number) {
-      const elapsed = now - startTimeRef.current
-      const newOffsets = [0, 0, 0]
-      const newStopped = [false, false, false]
-
-      for (let i = 0; i < 3; i++) {
-        if (elapsed >= stopDelays[i]!) {
-          newStopped[i] = true
-          newOffsets[i] = 0
-        } else {
-          newOffsets[i] = (elapsed / (speeds[i]! * 60)) % REEL_SIZE
+    const tick = (now: number) => {
+      const dt = Math.min(64, now - previous) / 1000
+      previous = now
+      if (!stops) {
+        speed = Math.min(SPEED, speed + 70 * dt)
+        REELS.forEach((reel) => {
+          // Reels start one after the other
+          if (now - start > reel * 90) positions.current[reel]! += speed * dt
+          paint(reel)
+        })
+        const answer = latest.current.result
+        if (answer && speed === SPEED) {
+          stops = planStops(answer)
+          brakedAt = now
         }
-      }
-
-      setReelOffsets([...newOffsets])
-      setStopped([...newStopped])
-
-      if (elapsed < SPIN_DURATION) {
-        animRef.current = requestAnimationFrame(animate)
       } else {
-        setStopped([true, true, true])
-        setReelOffsets([0, 0, 0])
-        setTimeout(() => {
-          onSpinComplete(targetIndex!)
-        }, 200)
+        for (const reel of REELS) {
+          const { from, distance, duration } = stops[reel]!
+          const p = Math.min(1, (now - brakedAt) / duration)
+          positions.current[reel] = from + distance * (1 - (1 - p) ** 2)
+          paint(reel)
+          if (p === 1 && !stopped.has(reel)) {
+            stopped.add(reel)
+            buzz(18)
+            reels.current[reel]?.parentElement?.classList.add('is-stopped')
+          }
+        }
+        if (stopped.size === 3) return finish()
       }
+      frame = requestAnimationFrame(tick)
     }
 
-    animRef.current = requestAnimationFrame(animate)
+    const jump = () => {
+      const answer = latest.current.result
+      if (!answer) {
+        frame = requestAnimationFrame(jump)
+        return
+      }
+      planStops(answer).forEach(({ from, distance }, reel) => {
+        positions.current[reel] = from + distance
+        paint(reel)
+      })
+      finish()
+    }
 
+    reels.current.forEach((el) => el?.parentElement?.classList.remove('is-stopped'))
+    frame = requestAnimationFrame(prefersReducedMotion() ? jump : tick)
     return () => {
-      if (animRef.current) cancelAnimationFrame(animRef.current)
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
     }
-  }, [spinning, targetIndex])
-
-  function getVisibleSymbol(reelIdx: number): string {
-    if (stopped[reelIdx] && finalSymbols.length > 0) {
-      return finalSymbols[reelIdx]!
-    }
-    const reel = reelSymbols[reelIdx]!
-    const offset = Math.floor(reelOffsets[reelIdx]!) % reel.length
-    return reel[offset]!
-  }
-
-  function getAboveSymbol(reelIdx: number): string {
-    if (stopped[reelIdx] && finalSymbols.length > 0) {
-      const reel = reelSymbols[reelIdx]!
-      return reel[Math.floor(Math.random() * reel.length)]!
-    }
-    const reel = reelSymbols[reelIdx]!
-    const offset = (Math.floor(reelOffsets[reelIdx]!) + 1) % reel.length
-    return reel[offset]!
-  }
-
-  function getBelowSymbol(reelIdx: number): string {
-    if (stopped[reelIdx] && finalSymbols.length > 0) {
-      const reel = reelSymbols[reelIdx]!
-      return reel[Math.floor(Math.random() * reel.length)]!
-    }
-    const reel = reelSymbols[reelIdx]!
-    const offset = (Math.floor(reelOffsets[reelIdx]!) - 1 + reel.length) % reel.length
-    return reel[offset]!
-  }
-
-  const allStopped = stopped[0] && stopped[1] && stopped[2]
-  const isSpinning = spinning && !allStopped
+  }, [spinning])
 
   return (
-    <div class="slots-container">
-      {/* Slot Machine Frame */}
-      <div class="slots-frame" style={{
-        borderColor: branding.primaryColor,
-      }}>
-        <div class="slots-header">
-          {merchantLogo ? (
-            <img src={merchantLogo} alt="" style={{ height: 32, width: 32, borderRadius: '50%', objectFit: 'cover' }} />
-          ) : (
-            <span class="slots-star">{'\u2B50'}</span>
-          )}
-          <span class="slots-title-text">SLOTS</span>
-          {merchantLogo ? (
-            <img src={merchantLogo} alt="" style={{ height: 32, width: 32, borderRadius: '50%', objectFit: 'cover' }} />
-          ) : (
-            <span class="slots-star">{'\u2B50'}</span>
-          )}
-        </div>
-
-        <div class="slot-window">
-          {[0, 1, 2].map((reelIdx) => (
-            <div key={reelIdx} class={`slot-reel${stopped[reelIdx] && finalSymbols.length > 0 ? ' stopped' : ''}${isSpinning ? ' spinning' : ''}`}>
-              <div class="slot-symbol slot-symbol-dim">{getAboveSymbol(reelIdx)}</div>
-              <div class={`slot-symbol slot-symbol-main${stopped[reelIdx] && finalSymbols.length > 0 ? ' landed' : ''}`}>
-                {getVisibleSymbol(reelIdx)}
+    <>
+      <div class="stage">
+        <div class={`machine${spinning ? ' is-pulled' : ''}${won ? ' is-won' : ''}`} dir="ltr" onClick={onPlay} aria-hidden="true">
+          <div class="machine-lamps">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>
+          <div class="machine-window">
+            {strips.map((strip, reel) => (
+              <div class="reel" key={reel}>
+                <div class="reel-strip" ref={(el) => { reels.current[reel] = el }}>
+                  {[...strip, ...strip, ...strip.slice(0, 3)].map((symbol, i) => <span key={i}>{symbol}</span>)}
+                </div>
               </div>
-              <div class="slot-symbol slot-symbol-dim">{getBelowSymbol(reelIdx)}</div>
-            </div>
-          ))}
-
-          {/* Win line indicator */}
-          <div class="slot-win-line" />
-        </div>
-
-        {/* Decorative lights */}
-        <div class="slots-lights">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <div
-              key={i}
-              class={`slots-light${i % 2 === 0 ? ' gold' : ''}`}
-              style={{ animationDelay: `${i * 0.15}s` }}
-            />
-          ))}
+            ))}
+            <div class="payline" />
+          </div>
+          <div class="machine-tray" />
+          <div class="lever"><i /></div>
         </div>
       </div>
-
-      <button
-        class={`spin-button${spinning ? ' disabled' : ''}`}
-        onClick={handlePull}
-        disabled={spinning}
-        type="button"
-      >
+      <button class="button button-play" type="button" onClick={onPlay} disabled={spinning}>
         {spinning ? t.player.pulling : t.player.pull}
       </button>
-    </div>
+      <PrizeList prizes={prizes} title={t.player.threeSame} />
+    </>
   )
 }

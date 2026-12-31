@@ -1,22 +1,45 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#6366f1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Win & Win</title>
-    <!-- Plus Jakarta Sans — unified type system across winandwin.club -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-    />
+    <style>
+      html { --ground: #fff; --text: #14172b; background: var(--ground); color: var(--text) }
+      body { margin: 0 }
+      .loading { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px }
+      .loading svg { width: 84px; overflow: visible }
+      .loading p { margin: 0; font: 600 17px/1.4 system-ui, sans-serif }
+      .loading .gift-lid { animation: peek 1.4s ease-in-out infinite }
+      @keyframes peek { 0%, 45%, 100% { transform: none } 65% { transform: translateY(-13px) } }
+      @media (prefers-reduced-motion: reduce) { .loading .gift-lid { animation: none } }
+    </style>
+    <script>
+      // Second visit: open directly in the shop's colours (saved by lib/theme.ts)
+      try {
+        var look = JSON.parse(localStorage.getItem('winandwin_look:' + (location.pathname.slice(1) || 'demo')))
+        document.documentElement.style.setProperty('--ground', look.ground)
+        document.documentElement.style.setProperty('--text', look.text)
+      } catch (e) {}
+    </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="loading">
+        <svg viewBox="0 0 100 104" aria-hidden="true">
+          <path d="M12 46h76v48a6 6 0 0 1-6 6H18a6 6 0 0 1-6-6Z" fill="currentColor" />
+          <path d="M42 46h16v54H42Z" fill="var(--ground)" />
+          <g class="gift-lid">
+            <path d="M50 25C40 4 20 2 18 13c-2 9 14 13 32 12ZM50 25C60 4 80 2 82 13c2 9-14 13-32 12Z" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round" />
+            <rect x="6" y="26" width="88" height="22" rx="5" fill="currentColor" />
+            <path d="M42 26h16v22H42Z" fill="var(--ground)" />
+          </g>
+        </svg>
+        <p>&nbsp;</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

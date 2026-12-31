@@ -1,159 +1,121 @@
-import { useState } from 'preact/hooks'
-import { useT } from '../lib/i18n'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import type { AtmosphereTheme } from '../lib/atmospheres'
+import { contrast } from '../lib/color'
+import { buzz, prefersReducedMotion } from '../lib/feel'
+import { fill, useT } from '../lib/i18n'
+import type { GameProps } from '../types'
+import { GiftBox } from './gift-box'
+import { PrizeList } from './prize-list'
 
-interface MysteryBoxProps {
-  prizes: { id: string; name: string; emoji?: string }[]
-  branding: { primaryColor: string; secondaryColor: string }
-  onComplete: (result: { outcome: 'win' | 'lose'; selectedIndex: number }) => void
-  targetIndex: number | null
-  isWin: boolean
-  merchantLogo?: string
+const PICK_KEY = 'winandwin_picked_box'
+
+function savedPick(count: number): number | null {
+  try {
+    const pick = sessionStorage.getItem(PICK_KEY)
+    return pick !== null && Number(pick) < count ? Number(pick) : null
+  } catch {
+    return null
+  }
 }
 
-export function MysteryBox({
-  prizes,
-  branding,
-  onComplete,
-  targetIndex,
-  isWin,
-  merchantLogo,
-}: MysteryBoxProps) {
+const SHAKE_MS = 1000
+const REVEAL_MS = 1500
+
+/** Boxes need to stand out from the page, and their ribbon from the box. */
+function boxColors(theme: AtmosphereTheme, index: number): [string, string] {
+  const visible = theme.wheelColors.filter((c) => contrast(c, theme.ground) >= 1.35)
+  const palette = visible.length > 1 ? visible : [theme.buttonBg]
+  const color = palette[index % palette.length]!
+  const ribbon = [theme.wheelColors[(index + 1) % 6]!, '#ffffff', theme.primaryText]
+    .find((c) => contrast(c, color) >= 1.8 && contrast(c, theme.ground) >= 1.2)
+  return [color, ribbon ?? theme.primaryText]
+}
+
+interface Props extends GameProps {
+  theme: AtmosphereTheme
+  /** Back from the action's page */
+  returned: boolean
+}
+
+/**
+ * The customer picks a box first; the action comes next, then that very box
+ * opens. The pick survives the trip to another site; if it cannot be read back,
+ * the customer just taps a box again.
+ */
+export function MysteryBox({ prizes, theme, returned, spinning, result, onPlay, onDone }: Props) {
   const t = useT()
-  const [selectedBox, setSelectedBox] = useState<number | null>(null)
-  const [revealed, setRevealed] = useState(false)
-  const [animating, setAnimating] = useState(false)
+  const count = Math.min(Math.max(prizes.length + 2, 3), 6)
+  const [picked, setPicked] = useState(() => (returned ? savedPick(count) : null))
+  const [open, setOpen] = useState(false)
+  const grid = useRef<HTMLDivElement>(null)
+  const done = useRef(onDone)
+  done.current = onDone
 
-  // Generate box count: between 3 and 6 based on prize count
-  const boxCount = Math.min(Math.max(prizes.length + 2, 3), 6)
+  const opening = spinning && result !== null && picked !== null
+  const won = result?.outcome === 'win'
 
-  // Build box content based on targetIndex
-  function getBoxContent(index: number): { emoji: string; label: string; isWinner: boolean } {
-    if (targetIndex === null) {
-      return { emoji: '\uD83C\uDF81', label: '', isWinner: false }
+  useEffect(() => {
+    if (!opening) return
+    // Bring the chosen box to the middle of the grid
+    const box = grid.current?.children[picked] as HTMLElement | undefined
+    if (grid.current && box) {
+      const x = grid.current.clientWidth / 2 - box.offsetLeft - box.offsetWidth / 2
+      const y = grid.current.clientHeight / 2 - box.offsetTop - box.offsetHeight / 2
+      box.style.transform = `translate(${x}px, ${y}px) scale(1.35)`
     }
-
-    if (isWin && index === (targetIndex % boxCount)) {
-      const prize = prizes[targetIndex]
-      return {
-        emoji: prize?.emoji || '\uD83C\uDF89',
-        label: prize?.name || 'Prize',
-        isWinner: true,
-      }
+    const wait = prefersReducedMotion() ? 0 : SHAKE_MS
+    const reveal = setTimeout(() => {
+      setOpen(true)
+      buzz(won ? [30, 50, 80] : 20)
+    }, wait)
+    const finish = setTimeout(() => done.current(), wait + REVEAL_MS)
+    return () => {
+      clearTimeout(reveal)
+      clearTimeout(finish)
     }
+  }, [opening])
 
-    // Losing boxes or non-target
-    return {
-      emoji: '\uD83C\uDF40',
-      label: 'Try Again',
-      isWinner: false,
-    }
+  function pick(index: number) {
+    if (opening) return
+    setPicked(index)
+    try {
+      sessionStorage.setItem(PICK_KEY, String(index))
+    } catch { /* storage unavailable */ }
+    buzz(12)
+    if (!spinning) onPlay()
   }
 
-  function handleBoxTap(index: number) {
-    if (selectedBox !== null || animating || targetIndex === null) return
-
-    setSelectedBox(index)
-    setAnimating(true)
-
-    // The box they tap doesn't matter for the outcome — the result is predetermined
-    // But we assign the winning content to the tapped box if it's a win
-    setTimeout(() => {
-      setRevealed(true)
-    }, 400)
-
-    setTimeout(() => {
-      setAnimating(false)
-      const outcome = isWin ? 'win' : 'lose'
-      onComplete({ outcome, selectedIndex: index })
-    }, 2000)
-  }
-
-  // For display, if the user taps a box and it's a win, show the prize in THAT box
-  function getDisplayContent(index: number): { emoji: string; label: string; isWinner: boolean } {
-    if (selectedBox === null || !revealed) {
-      return { emoji: '\uD83C\uDF81', label: '', isWinner: false }
-    }
-
-    if (index === selectedBox) {
-      if (isWin) {
-        const prize = prizes[targetIndex! % prizes.length]
-        return {
-          emoji: prize?.emoji || '\uD83C\uDF89',
-          label: prize?.name || 'Prize',
-          isWinner: true,
-        }
-      }
-      return { emoji: '\uD83C\uDF40', label: 'Try Again', isWinner: false }
-    }
-
-    // Other boxes — show random miss symbols
-    const missEmojis = ['\u2753', '\uD83D\uDCA8', '\uD83C\uDF2C\uFE0F', '\uD83D\uDCAB', '\u2728']
-    return {
-      emoji: missEmojis[index % missEmojis.length]!,
-      label: '',
-      isWinner: false,
-    }
-  }
-
-  // Grid layout
-  const cols = boxCount <= 3 ? 3 : boxCount <= 4 ? 2 : 3
-  const gridClass = `mystery-grid cols-${cols}`
+  const hint = opening || (spinning && picked !== null)
+    ? t.player.opening
+    : spinning && result ? t.player.boxReady : t.player.tapToReveal
 
   return (
-    <div class="mystery-container" style={{ position: 'relative' }}>
-      {/* Brand watermark */}
-      {merchantLogo && (
-        <div style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          opacity: 0.08,
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}>
-          <img src={merchantLogo} alt="" style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover' }} />
-        </div>
-      )}
-      <p class="mystery-instruction" style={{ position: 'relative', zIndex: 1 }}>
-        {selectedBox === null ? t.player.tapToReveal : revealed ? (isWin ? t.player.congratulations : t.player.almostMessage) : t.player.opening}
-      </p>
-
-      <div class={gridClass}>
-        {Array.from({ length: boxCount }).map((_, i) => {
-          const display = getDisplayContent(i)
-          const isSelected = selectedBox === i
-          const isOther = selectedBox !== null && selectedBox !== i
-
-          return (
-            <div
-              key={i}
-              class={`mystery-box${isSelected ? ' selected' : ''}${revealed && isSelected && display.isWinner ? ' winner' : ''}${revealed && isSelected && !display.isWinner ? ' revealed' : ''}${revealed && isOther ? ' faded' : ''}${!revealed && selectedBox === null ? ' idle' : ''}`}
-              onClick={() => handleBoxTap(i)}
-              style={{
-                '--box-color': branding.primaryColor,
-                '--box-delay': `${i * 0.08}s`,
-              } as Record<string, string>}
-            >
-              <div class="mystery-box-inner">
-                {revealed && isSelected ? (
-                  <div class="mystery-box-content">
-                    <span class="mystery-box-emoji-reveal">{display.emoji}</span>
-                    {display.label && (
-                      <span class="mystery-box-label">{display.label}</span>
-                    )}
-                  </div>
-                ) : (
-                  <div class="mystery-box-gift">
-                    <span class="mystery-box-emoji">{'\uD83C\uDF81'}</span>
-                    <span class="mystery-box-qmark">?</span>
-                  </div>
+    <>
+      <p class="hint" role="status">{hint}</p>
+      <div class="stage">
+        <div class={`boxes boxes-${count}${opening ? ' is-opening' : ''}`} ref={grid}>
+          {Array.from({ length: count }, (_, i) => {
+            const [color, ribbon] = boxColors(theme, i)
+            const isPicked = picked === i
+            return (
+              <button
+                key={i}
+                type="button"
+                class={`box${isPicked ? ' is-picked' : ''}`}
+                aria-label={fill(t.player.box, { number: i + 1 })}
+                aria-pressed={isPicked}
+                onClick={() => pick(i)}
+              >
+                {isPicked && open && won && (
+                  <span class="box-prize">{result.prize?.emoji || '🎁'}</span>
                 )}
-              </div>
-            </div>
-          )
-        })}
+                <GiftBox color={color} ribbon={ribbon} open={isPicked && open} />
+              </button>
+            )
+          })}
+        </div>
       </div>
-    </div>
+      <PrizeList prizes={prizes} title={t.player.prizes} />
+    </>
   )
 }

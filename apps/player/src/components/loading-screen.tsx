@@ -1,19 +1,13 @@
 import { useT } from '../lib/i18n'
+import { GiftBox } from './gift-box'
 
-interface Props {
-  merchantName?: string
-}
-
-export function LoadingScreen({ merchantName }: Props) {
+/** Same picture as the one in index.html, which shows before this script has loaded. */
+export function LoadingScreen() {
   const t = useT()
   return (
-    <div class="screen loading-screen">
-      <div class="loading-glow" />
-      <div class="loading-spinner-ring">
-        <div class="loading-spinner-dot" />
-      </div>
-      {merchantName && <p class="loading-merchant">{merchantName}</p>}
-      <p class="loading-text">{t.player.loading}</p>
-    </div>
+    <main class="loading" role="status">
+      <GiftBox color="currentColor" ribbon="var(--ground)" bow="currentColor" />
+      <p>{t.player.loading}</p>
+    </main>
   )
 }

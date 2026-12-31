@@ -1,0 +1,229 @@
+/* The coupon: two pieces of paper with a torn edge between them */
+
+.printer {
+  width: 100%;
+  max-width: 360px;
+  margin-block: 14px 18px;
+}
+
+.printer-slot {
+  position: relative;
+  z-index: 2;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--rim);
+}
+
+.printer-out {
+  margin: -7px 12px 0;
+  overflow: hidden;
+}
+
+.is-printing .ticket {
+  animation: print 1500ms linear backwards;
+}
+
+/* Line by line, like a till */
+@keyframes print {
+  0% { transform: translateY(-100%); }
+  14%, 20% { transform: translateY(-80%); }
+  36%, 42% { transform: translateY(-52%); }
+  60%, 66% { transform: translateY(-24%); }
+  88% { transform: translateY(-4%); }
+  100% { transform: none; }
+}
+
+.ticket {
+  --notch: 10px;
+  width: 100%;
+  max-width: 340px;
+  color: #171321;
+  text-align: start;
+}
+
+.column > .ticket {
+  margin-block: 18px;
+}
+
+.ticket-top,
+.ticket-stub {
+  background: var(--paper);
+}
+
+.ticket-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 24px 18px 18px;
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at 0 100%, #0000 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 100%, #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at 0 100%, #0000 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 100%, #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+}
+
+.ticket-stub {
+  position: relative;
+  padding: 16px 18px 18px;
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at 0 0, #0000 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 0, #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at 0 0, #0000 97%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 0, #0000 97%, #000) 100% 0 / 51% 100% no-repeat;
+}
+
+.ticket-stub::before {
+  content: "";
+  position: absolute;
+  inset: -1px 16px auto;
+  border-top: 3px dotted #8d8798;
+}
+
+.is-printed {
+  transform-origin: 50% 0;
+  animation: unfold 460ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+@keyframes unfold {
+  from { transform: perspective(700px) rotateX(-88deg); }
+}
+
+.ticket-emoji {
+  flex: none;
+  font-size: 3.25rem;
+  line-height: 1;
+}
+
+.ticket-top > div {
+  min-width: 0;
+}
+
+.ticket h2 {
+  font: var(--title-weight) 1.5rem/1.12 var(--font);
+  overflow-wrap: break-word;
+}
+
+.ticket-shop,
+.ticket-label {
+  color: #56505f;
+  font-size: 0.875rem;
+}
+
+.ticket-text {
+  margin-top: 8px;
+  color: #3f3a49;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.ticket-blank {
+  padding: 12px;
+  border: 2px dashed #a8a2b1;
+  border-radius: 8px;
+  color: #56505f;
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+.ticket-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.code {
+  font: 700 1.5rem/1.25 ui-monospace, SFMono-Regular, Menlo, "Roboto Mono", Consolas, monospace;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+[dir="rtl"] .code {
+  text-align: right;
+}
+
+.copy {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-align: start;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ticket figure {
+  flex: none;
+  width: 108px;
+}
+
+.qr {
+  display: block;
+  width: 108px;
+  height: 108px;
+}
+
+.ticket figcaption {
+  color: #56505f;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.ticket-notice {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #171321;
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ticket-staff {
+  margin-top: 10px;
+  font-weight: 700;
+}
+
+.ticket-conditions {
+  margin-top: 12px;
+  color: #3f3a49;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.ticket-conditions h3 {
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.ticket-conditions li {
+  padding-inline-start: 14px;
+  text-indent: -14px;
+}
+
+.ticket-conditions li::before {
+  content: "·";
+  display: inline-block;
+  width: 14px;
+  font-weight: 700;
+  text-indent: 4px;
+}
+
+@media (max-width: 359px) {
+  .ticket figure,
+  .qr {
+    width: 92px;
+    height: auto;
+  }
+
+  .code {
+    font-size: 1.375rem;
+  }
+}

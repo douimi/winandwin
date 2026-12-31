@@ -1,61 +1,68 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks'
+import { prefersReducedMotion } from '../lib/feel'
 
-const COLORS = [
-  '#FFD700', '#FFC107', '#FFE082', // Gold shades
-  '#C0C0C0', '#E8E8E8',           // Silver
-  '#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#06b6d4',
-  '#FF6B6B', '#4ECDC4', '#45B7D1',
-]
-const PIECE_COUNT = 90
+const PIECES = 84
+const DURATION = 2600
 
-interface Piece {
-  id: number
-  left: string
-  bg: string
-  delay: string
-  duration: string
-  shape: 'circle' | 'square' | 'rect'
-  size: number
-}
-
-export function Confetti() {
-  const [pieces, setPieces] = useState<Piece[]>([])
+/** One burst of paper, drawn on a canvas that is removed from the frame loop as soon as it is over. */
+export function Confetti({ colors }: { colors: string[] }) {
+  const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    const items: Piece[] = []
-    for (let i = 0; i < PIECE_COUNT; i++) {
-      const shapes: Array<'circle' | 'square' | 'rect'> = ['circle', 'square', 'rect']
-      items.push({
-        id: i,
-        left: `${Math.random() * 100}%`,
-        bg: COLORS[i % COLORS.length]!,
-        delay: `${Math.random() * 2}s`,
-        duration: `${2.5 + Math.random() * 3}s`,
-        shape: shapes[i % 3]!,
-        size: 6 + Math.random() * 8,
-      })
+    const canvas = ref.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx || prefersReducedMotion()) return
+    const ratio = Math.min(devicePixelRatio, 2)
+    const { innerWidth: width, innerHeight: height } = window
+    canvas.width = width * ratio
+    canvas.height = height * ratio
+    ctx.scale(ratio, ratio)
+
+    const pieces = Array.from({ length: PIECES }, (_, i) => {
+      const side = i % 2 ? 1 : -1
+      return {
+        x: width / 2 + side * Math.min(width / 2, 220),
+        y: height * 0.42,
+        vx: -side * (60 + Math.random() * 320) * (Math.random() < 0.25 ? -0.4 : 1),
+        vy: -(420 + Math.random() * 520),
+        w: 6 + Math.random() * 7,
+        h: 9 + Math.random() * 9,
+        turn: Math.random() * 6,
+        spin: 4 + Math.random() * 9,
+        color: colors[i % colors.length]!,
+      }
+    })
+
+    let frame = 0
+    const start = performance.now()
+    let previous = start
+    const draw = (now: number) => {
+      const dt = Math.min(50, now - previous) / 1000
+      previous = now
+      ctx.clearRect(0, 0, width, height)
+      if (now - start > DURATION) return
+      ctx.globalAlpha = Math.min(1, (DURATION - (now - start)) / 500)
+      for (const p of pieces) {
+        p.vy += 980 * dt
+        // Paper falls slowly
+        p.vy = Math.min(p.vy, 260)
+        p.vx *= 1 - 0.9 * dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.turn += p.spin * dt
+        ctx.save()
+        ctx.translate(p.x, p.y)
+        ctx.rotate(p.turn * 0.6)
+        ctx.scale(1, Math.cos(p.turn))
+        ctx.fillStyle = p.color
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h)
+        ctx.restore()
+      }
+      frame = requestAnimationFrame(draw)
     }
-    setPieces(items)
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
   }, [])
 
-  if (pieces.length === 0) return null
-
-  return (
-    <div class="confetti-container">
-      {pieces.map((p) => (
-        <div
-          key={p.id}
-          class={`confetti-piece confetti-${p.shape}`}
-          style={{
-            left: p.left,
-            backgroundColor: p.bg,
-            animationDelay: p.delay,
-            animationDuration: p.duration,
-            width: `${p.size}px`,
-            height: p.shape === 'rect' ? `${p.size * 1.8}px` : `${p.size}px`,
-          }}
-        />
-      ))}
-    </div>
-  )
+  return <canvas ref={ref} class="confetti" aria-hidden="true" />
 }

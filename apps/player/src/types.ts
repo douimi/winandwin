@@ -67,4 +67,17 @@ export interface PlayerState {
   playerHasEmail?: boolean
 }
 
-export type PlayerScreen = 'loading' | 'welcome' | 'action' | 'actions' | 'register' | 'game' | 'result' | 'already-played' | 'limit-reached' | 'merchant-disabled'
+export type PlayerScreen =
+  | 'loading' | 'game' | 'register' | 'result' | 'already-played' | 'limit-reached' | 'merchant-disabled'
+
+/** What every game component receives. */
+export interface GameProps {
+  prizes: GameConfig['game']['prizes']
+  /** True from the request until the end of the animation */
+  spinning: boolean
+  /** The server's result; null until it arrives */
+  result: SpinResult | null
+  onPlay: () => void
+  /** Called once, when the animation has shown the result */
+  onDone: () => void
+}

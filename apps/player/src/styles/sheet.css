@@ -1,0 +1,211 @@
+/* What to do before playing: always dark on paper, whatever the atmosphere */
+
+.sheet {
+  --text: #171321;
+  --muted: #56505f;
+  --button: var(--sheet-button);
+  --button-text: var(--sheet-button-text);
+  --button-edge: var(--sheet-button-edge);
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 480px;
+  max-height: 92vh;
+  max-height: 92svh;
+  margin: 0 auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  background: var(--paper);
+  color: var(--text);
+  animation: sheet-in 280ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.sheet::backdrop {
+  background: rgb(15 12 24 / 0.62);
+  animation: fade-in 200ms;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+.sheet-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 28px 20px calc(24px + env(safe-area-inset-bottom));
+}
+
+.sheet h2 {
+  padding-inline: 36px;
+  font: var(--title-weight) 1.5rem/1.15 var(--font);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sheet-close {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.sheet .note {
+  text-align: center;
+}
+
+.steps {
+  width: 100%;
+  max-width: 340px;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+  padding-bottom: 14px;
+  counter-increment: step;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: start;
+}
+
+.steps li:last-child {
+  padding-bottom: 0;
+}
+
+.steps li::before {
+  content: counter(step);
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+/* The ribbon that ties the steps together */
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 17px;
+  bottom: -17px;
+  inset-inline-start: 15px;
+  width: 4px;
+  background: var(--text);
+}
+
+.progress {
+  width: 100%;
+  max-width: 340px;
+  padding-top: 16px;
+  border-top: 2px dashed #c9c4cf;
+  text-align: center;
+}
+
+.progress p {
+  font-weight: 600;
+}
+
+.progress ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.progress li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 2px solid #c9c4cf;
+  border-radius: 999px;
+  font-size: 0.875rem;
+}
+
+.progress li[aria-current] {
+  border-color: var(--text);
+  font-weight: 700;
+}
+
+.progress li.is-done {
+  color: var(--muted);
+}
+
+.progress svg {
+  width: 16px;
+  height: 16px;
+}
+
+.preparing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.preparing-mark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border: 7px solid #dcd7e2;
+  border-top-color: var(--text);
+  border-radius: 50%;
+  animation: turn 800ms linear infinite;
+}
+
+.preparing-mark svg {
+  opacity: 0;
+}
+
+.preparing-mark.is-ready {
+  border-color: #0b7a4b;
+  background: #0b7a4b;
+  color: #fff;
+  animation: pop 260ms ease-out;
+}
+
+.preparing-mark.is-ready svg {
+  width: 38px;
+  height: 38px;
+  opacity: 1;
+}
+
+@keyframes turn {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes pop {
+  from { transform: scale(0.7); }
+}

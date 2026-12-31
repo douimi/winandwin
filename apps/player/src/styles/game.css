@@ -1,0 +1,575 @@
+/* Shop, title, game, button */
+
+.shop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin-bottom: 12px;
+}
+
+.shop-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: min(var(--radius), 14px);
+  background: var(--brand);
+  color: var(--brand-text);
+  font: var(--title-weight) 1.375rem/1 var(--font);
+}
+
+.shop-logo img,
+.wheel-hub img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shop-name {
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game .lead {
+  margin-top: 6px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.stage {
+  flex: 1 0 auto;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding-block: 22px;
+}
+
+.button-play {
+  position: relative;
+  min-height: 62px;
+  font-size: 1.375rem;
+}
+
+.before {
+  min-height: 1.5em;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.hint {
+  margin-top: 14px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* The list sits after the "before you play" line */
+.game .prizes {
+  order: 1;
+}
+
+.prizes {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.prizes h2 {
+  font-size: 1rem;
+}
+
+.prizes ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.prizes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 13px 7px 10px;
+  border: 2px solid var(--line);
+  border-radius: min(var(--radius), 14px);
+  background: var(--card);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: start;
+}
+
+.prizes li > span {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+/* Wheel */
+
+.wheel {
+  position: relative;
+  border-radius: 50%;
+  background: var(--rim);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: arrive 500ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+}
+
+@keyframes arrive {
+  from { transform: scale(0.8) rotate(-24deg); }
+}
+
+.wheel-disc {
+  position: absolute;
+  inset: var(--rim-width);
+  will-change: transform;
+}
+
+.wheel-disc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wedge {
+  stroke: var(--rim);
+  stroke-width: 1.4;
+}
+
+.wheel-edge {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.13);
+  stroke-width: 10;
+}
+
+.bulbs {
+  position: absolute;
+  inset: 0;
+  fill: var(--rim-dot);
+}
+
+.is-spinning .bulbs g,
+.is-pulled .machine-lamps i {
+  animation: blink 560ms steps(2, jump-none) infinite;
+}
+
+.is-spinning .bulbs g:first-child,
+.is-pulled .machine-lamps i:nth-child(odd) {
+  animation-delay: -280ms;
+}
+
+@keyframes blink {
+  to { opacity: 0.25; }
+}
+
+.peg {
+  fill: var(--rim-dot);
+}
+
+.wheel-label-spot {
+  position: absolute;
+  inset-block-start: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.wheel-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.12;
+  transform: translate(-50%, -50%);
+  transition: transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1.4), opacity 200ms;
+}
+
+.wheel-label span {
+  line-height: 1.15;
+}
+
+.wheel-label b {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wheel-hub {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 17%;
+  height: 17%;
+  margin: auto;
+  overflow: hidden;
+  border: 4px solid var(--rim);
+  border-radius: 50%;
+  background: var(--hub);
+  color: #171321;
+  font: var(--title-weight) 1.5rem/1 var(--font);
+}
+
+.wheel-pointer {
+  position: absolute;
+  top: calc(var(--rim-width) * -0.95);
+  left: 50%;
+  width: 44px;
+  margin-left: -22px;
+  transform-origin: 50% 16%;
+  will-change: transform;
+}
+
+.wheel-pointer svg {
+  display: block;
+}
+
+.wheel-pointer path {
+  fill: var(--button);
+  stroke: var(--outline);
+  stroke-width: 3;
+}
+
+.wheel.is-won .wedge {
+  opacity: 0.35;
+  transition: opacity 200ms;
+}
+
+.wheel.is-won .wedge.is-target {
+  opacity: 1;
+}
+
+.wheel.is-won .wheel-label {
+  opacity: 0.25;
+}
+
+.wheel.is-won .wheel-label.is-target {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.28);
+}
+
+/* Slot machine */
+
+.machine {
+  --cell: clamp(54px, min(19vw, 11.5vh), 84px);
+  position: relative;
+  padding: 0 14px 14px;
+  margin-right: 34px;
+  border: 5px solid var(--outline);
+  border-radius: 26px 26px 14px 14px;
+  background: var(--button);
+  cursor: pointer;
+}
+
+.machine-lamps {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 8px;
+}
+
+.machine-lamps i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--button-text);
+}
+
+.machine-window {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--outline);
+}
+
+.reel {
+  width: var(--cell);
+  height: calc(var(--cell) * 2.5);
+  overflow: hidden;
+  border-radius: 6px;
+  background: #fff;
+}
+
+/* Three rows of symbols, the first and last cut in half by the window */
+.reel-strip {
+  margin-top: calc(var(--cell) * -0.25);
+  will-change: transform;
+}
+
+.reel-strip span {
+  display: grid;
+  place-items: center;
+  height: var(--cell);
+  font-size: calc(var(--cell) * 0.62);
+  line-height: 1;
+}
+
+.reel.is-stopped {
+  animation: thud 240ms ease-out;
+}
+
+@keyframes thud {
+  30% { transform: translateY(5px); }
+  65% { transform: translateY(-2px); }
+}
+
+/* The row that counts: the two others are dimmed, by plain blocks over the window */
+.payline {
+  position: absolute;
+  inset: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.payline::before,
+.payline::after {
+  content: "";
+  height: calc(var(--cell) * 0.75);
+  background: rgb(23 19 33 / 0.42);
+}
+
+.machine-tray {
+  height: 12px;
+  margin: 14px 24px 0;
+  border-radius: 6px;
+  background: var(--button-edge);
+}
+
+.lever {
+  position: absolute;
+  top: 34%;
+  right: -39px;
+  width: 34px;
+  height: 26px;
+  border-radius: 0 8px 8px 0;
+  background: var(--rim);
+}
+
+.lever i {
+  position: absolute;
+  right: 5px;
+  bottom: 8px;
+  width: 9px;
+  height: 84px;
+  border-radius: 5px;
+  background: var(--rim);
+  transform-origin: 50% 100%;
+  transition: transform 260ms cubic-bezier(0.3, 0, 0.3, 1);
+}
+
+.lever i::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  border: 4px solid var(--rim);
+  border-radius: 50%;
+  background: var(--hub);
+}
+
+.machine.is-pulled .lever i {
+  animation: pull 700ms ease-in-out;
+}
+
+/* Seen from the front, a lever coming towards you gets shorter, then points down */
+@keyframes pull {
+  35%, 50% { transform: scaleY(-0.7); }
+}
+
+.machine.is-won .reel-strip span {
+  animation: cheer 420ms ease-in-out 2;
+}
+
+@keyframes cheer {
+  50% { transform: scale(1.22); }
+}
+
+/* Mystery boxes */
+
+.boxes {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px 18px;
+  width: 100%;
+  max-width: min(370px, 52vh);
+}
+
+.boxes-4 {
+  max-width: min(270px, 42vh);
+}
+
+.box {
+  position: relative;
+  width: calc((100% - 36px) / 3);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 380ms cubic-bezier(0.3, 0.9, 0.3, 1.1), opacity 240ms;
+}
+
+.boxes-4 .box {
+  width: calc((100% - 18px) / 2);
+}
+
+.gift {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.gift-lid {
+  transform-box: view-box;
+  transform-origin: 92% 46%;
+}
+
+.box .gift {
+  transition: transform 160ms ease-out;
+}
+
+.box:active .gift {
+  transform: scale(0.94);
+}
+
+@media (hover: hover) {
+  .box:hover .gift {
+    transform: translateY(-5px);
+  }
+}
+
+.box.is-picked .gift {
+  transform: translateY(-8px);
+}
+
+.boxes.is-opening .box {
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+}
+
+.boxes.is-opening .box.is-picked {
+  z-index: 2;
+  opacity: 1;
+}
+
+.boxes.is-opening .box.is-picked .gift {
+  transform: none;
+  animation: shake 600ms 380ms;
+}
+
+@keyframes shake {
+  15%, 45%, 75% { transform: rotate(-5deg); }
+  30%, 60%, 90% { transform: rotate(5deg); }
+}
+
+.gift.is-open .gift-lid {
+  transform: translate(22px, -26px) rotate(34deg);
+  transition: transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.box-prize {
+  position: absolute;
+  inset-inline: 0;
+  top: 18%;
+  font-size: clamp(2.5rem, 12vw, 3.5rem);
+  line-height: 1;
+  animation: rise 700ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes rise {
+  from { transform: translateY(40%) scale(0.5); }
+  to { transform: translateY(-62%) scale(1); }
+}
+
+/* Lose */
+
+.empty-box {
+  width: 150px;
+}
+
+.empty-box-lid {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: settle 700ms cubic-bezier(0.3, 0, 0.3, 1) backwards;
+}
+
+@keyframes settle {
+  from { transform: translate(-34px, -34px) rotate(-50deg); }
+  70% { transform: rotate(6deg); }
+}
+
+.next-game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.next-game .button {
+  margin-block: 8px 5px;
+}
+
+.next-game-date::first-letter {
+  text-transform: uppercase;
+}
+
+.countdown {
+  margin-top: 6px;
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+@media (max-height: 620px) {
+  .shop {
+    margin-bottom: 6px;
+  }
+
+  .shop-logo {
+    width: 34px;
+    height: 34px;
+    font-size: 1.125rem;
+  }
+
+  .game .lead {
+    margin-top: 2px;
+    -webkit-line-clamp: 1;
+  }
+
+  .stage {
+    padding-block: 18px 14px;
+  }
+
+  .button-play {
+    min-height: 54px;
+    font-size: 1.25rem;
+  }
+
+  .before {
+    margin-top: 10px;
+  }
+}
