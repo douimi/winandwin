@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { LanguageToggle } from '../(dashboard)/dashboard/coupons/_ui/language-toggle'
 import { ADMIN_TEXT, type AdminText, type Lang } from './admin-text'
 
 // Same storage key as the landing page so a merchant who set the site to
@@ -55,41 +56,7 @@ export function useAdmin() {
   return ctx
 }
 
-// FR / EN pill toggle for the admin top bar. Same visual grammar as the
-// landing LanguageToggle — kept as a separate component so admin can evolve
-// independently.
 export function AdminLanguageToggle() {
   const { lang, setLang } = useAdmin()
-  return (
-    <div
-      role="group"
-      aria-label="Language"
-      className="inline-flex items-center rounded-full border border-border bg-card p-0.5 text-xs font-semibold shadow-xs"
-    >
-      <button
-        type="button"
-        onClick={() => setLang('fr')}
-        aria-pressed={lang === 'fr'}
-        className={`rounded-full px-2.5 py-1 transition-all ${
-          lang === 'fr'
-            ? 'bg-primary text-primary-foreground shadow-sm'
-            : 'text-muted-foreground hover:text-foreground'
-        }`}
-      >
-        FR
-      </button>
-      <button
-        type="button"
-        onClick={() => setLang('en')}
-        aria-pressed={lang === 'en'}
-        className={`rounded-full px-2.5 py-1 transition-all ${
-          lang === 'en'
-            ? 'bg-primary text-primary-foreground shadow-sm'
-            : 'text-muted-foreground hover:text-foreground'
-        }`}
-      >
-        EN
-      </button>
-    </div>
-  )
+  return <LanguageToggle lang={lang} onChange={setLang} />
 }

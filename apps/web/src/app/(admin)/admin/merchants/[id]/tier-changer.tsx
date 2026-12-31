@@ -1,125 +1,89 @@
 'use client'
 
+import { Button, cn } from '@winandwin/ui'
+import { Check } from 'lucide-react'
 import { useState } from 'react'
+import { Modal } from '@/app/(dashboard)/dashboard/coupons/_ui/modal'
 import { useAdmin } from '../../../admin-lang-context'
-import type { AdminText } from '../../../admin-text'
+import { MERCHANTS_TEXT } from '../text'
 import { changeMerchantTier } from './actions'
 
-const TIERS = ['free', 'starter', 'pro', 'enterprise'] as const
-
-// Human-facing labels come from the admin text bundle so both the select
-// options and the confirmation banner switch on FR/EN.
-function tierLabel(t: (typeof TIERS)[number], txt: AdminText) {
-  switch (t) {
-    case 'free': return txt.tierFree
-    case 'starter': return txt.tierStarter
-    case 'pro': return txt.tierPro
-    case 'enterprise': return txt.tierEnterprise
-  }
-}
+const TIERS = ['free', 'starter', 'pro', 'enterprise']
 
 export function TierChanger({
   merchantId,
+  merchantName,
   currentTier,
+  onChanged,
+  onFailed,
 }: {
   merchantId: string
+  merchantName: string
   currentTier: string
+  onChanged: () => void
+  onFailed: () => void
 }) {
-  const { txt } = useAdmin()
-  const [tier, setTier] = useState(currentTier)
+  const { txt, lang } = useAdmin()
+  const t = MERCHANTS_TEXT[lang]
+  const [wanted, setWanted] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<{ text: string; success: boolean } | null>(null)
-  const [confirming, setConfirming] = useState(false)
+  const label = (tier: string) => txt.tiers[tier] ?? tier
 
-  async function handleSave() {
-    if (tier === currentTier) return
-
-    if (!confirming) {
-      setConfirming(true)
-      return
-    }
-
+  async function save(tier: string) {
     setSaving(true)
-    setMessage(null)
-    setConfirming(false)
-
-    const result = await changeMerchantTier(merchantId, tier)
-    setMessage({ text: result.message, success: result.success })
-
-    if (result.success) {
-      setTimeout(() => window.location.reload(), 800)
-    }
-
+    const result = await changeMerchantTier(merchantId, tier).catch(() => ({ success: false }))
     setSaving(false)
-  }
-
-  function handleCancel() {
-    setTier(currentTier)
-    setConfirming(false)
-    setMessage(null)
+    setWanted(null)
+    if (result.success) onChanged()
+    else onFailed()
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-3">
-        <label htmlFor="tier-select" className="text-sm font-medium text-gray-500">
-          {txt.tierChangerLabel}
-        </label>
-        <select
-          id="tier-select"
-          value={tier}
-          onChange={(e) => {
-            setTier(e.target.value)
-            setConfirming(false)
-            setMessage(null)
-          }}
-          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30"
-        >
-          {TIERS.map((t) => (
-            <option key={t} value={t}>
-              {tierLabel(t, txt)}
-            </option>
-          ))}
-        </select>
-        {tier !== currentTier && (
-          <div className="flex items-center gap-2">
+    <>
+      <div role="group" aria-label={t.planTitle} className="grid grid-cols-2 gap-2">
+        {TIERS.map((tier) => {
+          const current = tier === currentTier
+          return (
             <button
+              key={tier}
               type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors disabled:opacity-50 ${
-                confirming
-                  ? 'bg-red-600 hover:bg-red-700'
-                  : 'bg-indigo-600 hover:bg-indigo-700'
-              }`}
+              aria-pressed={current}
+              onClick={() => !current && setWanted(tier)}
+              className={cn(
+                'flex h-11 items-center justify-between rounded-lg border px-3 text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                current
+                  ? 'cursor-default border-foreground bg-foreground text-background'
+                  : 'border-input hover:border-foreground/40 hover:bg-secondary',
+              )}
             >
-              {saving ? txt.commonSaving : confirming ? txt.tierChangerConfirmChange : txt.tierChangerSave}
+              {label(tier)}
+              {current && <Check aria-hidden="true" className="size-4" />}
             </button>
-            {confirming && (
-              <button
-                type="button"
-                onClick={handleCancel}
-                className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-500 hover:bg-gray-50 transition-colors"
-              >
-                {txt.tierChangerCancel}
-              </button>
-            )}
-          </div>
-        )}
+          )
+        })}
       </div>
-      {confirming && !saving && (
-        <p className="text-xs text-yellow-600">
-          {txt.tierChangerConfirmPrefix}{' '}
-          <span className="font-semibold">{tierLabel(currentTier as (typeof TIERS)[number], txt)}</span>{' '}
-          {txt.tierChangerConfirmTo}{' '}
-          <span className="font-semibold">{tierLabel(tier as (typeof TIERS)[number], txt)}</span>.
-        </p>
+      {wanted && (
+        <Modal
+          title={t.planConfirmTitle}
+          lang={lang}
+          onClose={() => setWanted(null)}
+          footer={
+            <>
+              <Button type="button" variant="outline" onClick={() => setWanted(null)}>
+                {txt.cancel}
+              </Button>
+              <Button type="button" disabled={saving} onClick={() => save(wanted)}>
+                {saving ? txt.saving : t.planConfirm}
+              </Button>
+            </>
+          }
+        >
+          <p className="font-semibold">
+            {merchantName} : {label(currentTier)} → {label(wanted)}
+          </p>
+          <p className="mt-1 text-muted-foreground">{t.planConfirmBody}</p>
+        </Modal>
       )}
-      {message && (
-        <p className={`text-xs font-medium ${message.success ? 'text-green-600' : 'text-red-600'}`}>
-          {message.text}
-        </p>
-      )}
-    </div>
+    </>
   )
 }

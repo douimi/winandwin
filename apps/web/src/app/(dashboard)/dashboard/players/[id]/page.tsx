@@ -1,377 +1,215 @@
 'use client'
 
-import { Card, CardContent, CardHeader, CardTitle } from '@winandwin/ui'
-import {
-  ArrowLeft,
-  BadgeCheck,
-  Calendar,
-  Clock,
-  Gauge,
-  Mail,
-  Phone,
-  Ticket,
-  Trophy,
-  User,
-  XCircle,
-} from 'lucide-react'
+import { Button } from '@winandwin/ui'
+import { ArrowLeft, Mail, Phone } from 'lucide-react'
+import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
-import { fetchPlayerDetail, type PlayerCoupon, type PlayerDetail, type PlayerGamePlay } from '@/lib/api'
-import { useMerchantId } from '@/lib/merchant-context'
+import { useCallback, useEffect, useState } from 'react'
+import { EmptyState } from '@/components/app-ui'
+import { ApiError, fetchPlayerDetail, type PlayerCoupon, type PlayerDetail } from '@/lib/api'
 import { useApp } from '@/lib/i18n/app-lang-context'
-
-const COUPON_STATUS_BADGE: Record<string, string> = {
-  active: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
-  redeemed: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',
-  expired: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
-  revoked: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
-}
-
-function formatDate(iso: string | null, lang: 'fr' | 'en' = 'fr') {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
-
-function formatDateTime(iso: string, lang: 'fr' | 'en' = 'fr') {
-  return new Date(iso).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
+import { useMerchantId } from '@/lib/merchant-context'
+import { couponState } from '../../coupons/_ui/coupon'
+import { formatDate, formatNumber, formatRelative } from '../../coupons/_ui/format'
+import { LoadError } from '../../coupons/_ui/list-controls'
+import type { Lang } from '../../coupons/_ui/text'
+import { ConditionList, CouponPill, Ticket } from '../../coupons/_ui/ticket'
+import { PlayerTag, PlayerTile } from '../player-badge'
+import { PLAYERS_TEXT, type PlayersText } from '../text'
+import { Timeline } from './timeline'
 
 export default function PlayerDetailPage() {
-  const { txt, lang } = useApp()
-  const params = useParams()
+  const { lang } = useApp()
+  const t = PLAYERS_TEXT[lang]
   const merchantId = useMerchantId()
-  const playerId = params.id as string
-
+  const { id } = useParams<{ id: string }>()
   const [detail, setDetail] = useState<PlayerDetail | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<'missing' | 'failed' | null>(null)
 
-  useEffect(() => {
-    if (!merchantId || !playerId) {
-      setLoading(false)
-      return
-    }
-    let cancelled = false
-
-    async function load() {
-      try {
-        setLoading(true)
-        const data = await fetchPlayerDetail(merchantId!, playerId)
-        if (!cancelled) setDetail(data)
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : txt.commonError)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [merchantId, playerId])
-
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-6">
-        <BackLink label={txt.playersDetailBack} />
-        <Card>
-          <CardContent className="flex items-center justify-center py-12">
-            <p className="text-sm text-muted-foreground">{txt.commonLoading}</p>
-          </CardContent>
-        </Card>
-      </div>
+  const load = useCallback(() => {
+    setError(null)
+    fetchPlayerDetail(merchantId, id).then(setDetail, (reason) =>
+      setError(reason instanceof ApiError && reason.status === 404 ? 'missing' : 'failed'),
     )
-  }
+  }, [merchantId, id])
 
-  if (error || !detail) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-6">
-        <BackLink label={txt.playersDetailBack} />
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <XCircle className="h-8 w-8 text-destructive" />
-            <p className="mt-3 text-sm text-destructive">
-              {error || (lang === 'fr' ? 'Joueur introuvable' : 'Player not found')}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  const { player, plays, coupons } = detail
-  const winCount = plays.filter((p) => p.result === 'win').length
-  const lossCount = plays.filter((p) => p.result === 'lose').length
-  const displayName = player.name || txt.playersAnonymous
-  const initial = (player.name || player.email || '?').charAt(0).toUpperCase()
+  useEffect(load, [load])
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <BackLink label={txt.playersDetailBack} />
-
-      {/* Identity + top-line stats */}
-      <Card>
-        <CardContent className="flex flex-col gap-6 py-6 sm:flex-row sm:items-center sm:gap-8">
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground">
-              {initial}
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-2xl font-semibold tracking-tight">
-                {displayName}
-              </h1>
-              <div className="mt-1 flex flex-col gap-0.5 text-sm text-muted-foreground">
-                {player.email && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5" />
-                    {player.email}
-                  </span>
-                )}
-                {player.phone && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Phone className="h-3.5 w-3.5" />
-                    {player.phone}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" />
-                  {txt.playersColJoined} {formatDate(player.createdAt, lang)}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  {txt.playersColLastSeen} {formatDateTime(player.lastSeenAt, lang)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
-            <MiniStat Icon={Gauge} label={txt.playersColPlays} value={player.totalPlays} tone="sky" />
-            <MiniStat
-              Icon={Trophy}
-              label={txt.playersColWins}
-              value={player.totalWins}
-              tone="emerald"
-            />
-            <MiniStat
-              Icon={BadgeCheck}
-              label={txt.playersDetailWinRate}
-              value={`${player.winRate}%`}
-              tone="violet"
-            />
-            <MiniStat Icon={User} label={txt.playersColPoints} value={player.points} tone="amber" />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Coupons — highlighted because it's what merchants care about most */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Ticket className="h-4 w-4 text-primary" />
-            {txt.playersDetailCouponsTitle} ({coupons.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {coupons.length === 0 ? (
-            <div className="flex flex-col items-center py-8 text-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <Ticket className="h-5 w-5" />
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">
-                This player hasn&apos;t won any coupons yet.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-border">
-              {coupons.map((c) => (
-                <CouponRow key={c.id} coupon={c} />
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Game history */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <CardTitle className="flex items-center gap-2">
-              <Gauge className="h-4 w-4 text-primary" />
-              Game history ({plays.length})
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              <span className="font-medium text-emerald-600 tabular-nums">{winCount}</span> wins ·{' '}
-              <span className="font-medium tabular-nums">{lossCount}</span> losses
-            </p>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {plays.length === 0 ? (
-            <div className="flex flex-col items-center py-8 text-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <Gauge className="h-5 w-5" />
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">
-                No games played yet.
-              </p>
-            </div>
-          ) : (
-            <ol className="relative space-y-3 border-l border-border pl-6">
-              {plays.map((play) => (
-                <PlayRow key={play.id} play={play} />
-              ))}
-            </ol>
-          )}
-        </CardContent>
-      </Card>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <Link
+        href="/dashboard/players"
+        className="-ml-2 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-[15px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:h-9"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        {t.back}
+      </Link>
+      {error === 'missing' ? (
+        <EmptyState
+          title={t.notFoundTitle}
+          action={
+            <Button asChild variant="outline">
+              <Link href="/dashboard/players">{t.allPlayers}</Link>
+            </Button>
+          }
+        >
+          {t.notFoundBody}
+        </EmptyState>
+      ) : error ? (
+        <LoadError onRetry={load} lang={lang} />
+      ) : detail ? (
+        <Profile detail={detail} t={t} lang={lang} />
+      ) : (
+        <ProfileSkeleton />
+      )}
     </div>
   )
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────
+function Profile({ detail, t, lang }: { detail: PlayerDetail; t: PlayersText; lang: Lang }) {
+  const { player, plays, coupons } = detail
+  const isOpen = (coupon: PlayerCoupon) => ['ready', 'early'].includes(couponState(coupon))
+  const toUse = coupons.filter(isOpen)
+  const others = coupons.filter((coupon) => !isOpen(coupon))
+  const figures = [
+    { label: t.colPlays, value: formatNumber(player.totalPlays, lang) },
+    { label: t.colWins, value: formatNumber(player.totalWins, lang) },
+    { label: t.colWinRate, value: `${player.winRate} %` },
+    { label: t.colPoints, value: formatNumber(player.points, lang) },
+  ]
 
-function BackLink({ label }: { label: string }) {
+  return (
+    <>
+      <header className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="flex items-start gap-4 p-5 sm:items-center sm:p-6">
+          <PlayerTile id={player.id} name={player.name ?? player.email} className="size-14 rounded-xl text-xl sm:size-20 sm:text-3xl" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="min-w-0 break-words text-2xl leading-tight sm:text-3xl">
+                {player.name ?? player.email ?? t.anonymous}
+              </h1>
+              <PlayerTag player={player} t={t} />
+            </div>
+            <p className="mt-1 text-[15px] text-muted-foreground">
+              {t.clientSince} {formatDate(player.createdAt, lang)}, {t.lastSeen} {formatRelative(player.lastSeenAt, lang)}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-x-5 text-[15px] font-medium">
+              {player.email && <Contact Icon={Mail} href={`mailto:${player.email}`} label={player.email} />}
+              {player.phone && <Contact Icon={Phone} href={`tel:${player.phone}`} label={player.phone} />}
+            </div>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4">
+          {figures.map((figure) => (
+            <div key={figure.label} className="flex flex-col-reverse bg-card px-5 py-3.5 sm:px-6">
+              <dt className="text-sm text-muted-foreground">{figure.label}</dt>
+              <dd className="font-display text-2xl font-bold tabular-nums">{figure.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </header>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <section aria-labelledby="timeline-title" className="order-2 lg:order-1">
+          <h2 id="timeline-title" className="mb-4 text-xl">
+            {t.timelineTitle}
+          </h2>
+          <Timeline plays={plays} coupons={coupons} t={t} lang={lang} />
+        </section>
+
+        <aside className="order-1 space-y-8 lg:order-2">
+          {toUse.length > 0 && (
+            <section aria-labelledby="to-use-title">
+              <h2 id="to-use-title" className="text-xl">
+                {t.toUseTitle}
+              </h2>
+              <p className="mb-4 text-[15px] text-muted-foreground">{t.toUseBody}</p>
+              <CouponTickets coupons={toUse} t={t} lang={lang} />
+            </section>
+          )}
+          {(others.length > 0 || toUse.length === 0) && (
+            <section aria-labelledby="others-title" className={others.length === 0 ? 'max-lg:hidden' : undefined}>
+              <h2 id="others-title" className="mb-4 text-xl">
+                {toUse.length > 0 ? t.otherCoupons : t.coupons}
+              </h2>
+              {others.length > 0 ? (
+                <CouponTickets coupons={others} t={t} lang={lang} />
+              ) : (
+                <p className="text-[15px] text-muted-foreground">{t.noCoupons}</p>
+              )}
+            </section>
+          )}
+        </aside>
+      </div>
+    </>
+  )
+}
+
+function Contact({ Icon, href, label }: { Icon: typeof Mail; href: string; label: string }) {
   return (
     <a
-      href="/dashboard/players"
-      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      href={href}
+      className="inline-flex min-h-11 min-w-0 items-center gap-1.5 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:min-h-8"
     >
-      <ArrowLeft className="h-4 w-4" />
-      {label}
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="truncate">{label}</span>
     </a>
   )
 }
 
-interface MiniStatProps {
-  Icon: React.ComponentType<{ className?: string }>
-  label: string
-  value: number | string
-  tone: 'sky' | 'emerald' | 'violet' | 'amber'
-}
-
-const TONE_CLASSES: Record<MiniStatProps['tone'], string> = {
-  sky: 'bg-sky-50 text-sky-700',
-  emerald: 'bg-emerald-50 text-emerald-700',
-  violet: 'bg-violet-50 text-violet-700',
-  amber: 'bg-amber-50 text-amber-700',
-}
-
-function MiniStat({ Icon, label, value, tone }: MiniStatProps) {
+function CouponTickets({ coupons, t, lang }: { coupons: PlayerCoupon[]; t: PlayersText; lang: Lang }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-xs">
-      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${TONE_CLASSES[tone]}`}>
-        <Icon className="h-4 w-4" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        <p className="text-lg font-bold tabular-nums leading-none text-foreground">
-          {value}
-        </p>
+    <ul className="space-y-3">
+      {coupons.map((coupon) => {
+        const state = couponState(coupon)
+        const open = state === 'ready' || state === 'early'
+        return (
+          <li key={coupon.id}>
+            <Ticket
+              stub={
+                <div className="flex items-center justify-between gap-3 px-5 py-3">
+                  <span className="font-mono font-bold tracking-wide">{coupon.code}</span>
+                  {open && (
+                    <Button asChild size="sm" variant="outline" className="max-sm:h-11">
+                      <Link href={`/dashboard/coupons?code=${encodeURIComponent(coupon.code)}`}>{t.openAtCounter}</Link>
+                    </Button>
+                  )}
+                </div>
+              }
+            >
+              <div className="space-y-3 px-5 py-4">
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="font-display text-lg font-bold leading-snug">{coupon.prizeName}</p>
+                    <CouponPill state={state} lang={lang} />
+                  </div>
+                  {coupon.prizeDescription && <p className="text-sm text-muted-foreground">{coupon.prizeDescription}</p>}
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {state === 'used' && coupon.redeemedAt
+                      ? `${t.redeemedAt} ${formatDate(coupon.redeemedAt, lang)}`
+                      : state === 'early'
+                        ? `${t.validFrom} ${formatDate(coupon.validFrom, lang)}`
+                        : `${t.validUntil} ${formatDate(coupon.validUntil, lang)}`}
+                  </p>
+                </div>
+                {open && <ConditionList conditions={coupon.redemptionConditions} lang={lang} />}
+              </div>
+            </Ticket>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function ProfileSkeleton() {
+  return (
+    <div aria-hidden="true" className="space-y-6">
+      <div className="skeleton h-56 rounded-2xl sm:h-52" />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="skeleton h-80 rounded-xl" />
+        <div className="skeleton h-40 rounded-xl" />
       </div>
     </div>
-  )
-}
-
-function CouponRow({ coupon }: { coupon: PlayerCoupon }) {
-  const badgeClass = COUPON_STATUS_BADGE[coupon.status] ?? COUPON_STATUS_BADGE.expired!
-  return (
-    <li className="flex flex-wrap items-start justify-between gap-3 py-3">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-sm font-semibold">
-            {coupon.code}
-          </span>
-          <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${badgeClass}`}
-          >
-            {coupon.status}
-          </span>
-        </div>
-        <p className="mt-1 text-sm font-medium">{coupon.prizeName}</p>
-        {coupon.prizeDescription && (
-          <p className="mt-0.5 text-xs text-muted-foreground">{coupon.prizeDescription}</p>
-        )}
-        {coupon.redemptionConditions.length > 0 && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Conditions: {coupon.redemptionConditions.join(' · ')}
-          </p>
-        )}
-      </div>
-      <div className="shrink-0 text-right text-xs text-muted-foreground">
-        <p>
-          <span className="text-muted-foreground/70">Valid:</span>{' '}
-          {formatDate(coupon.validFrom)} → {formatDate(coupon.validUntil)}
-        </p>
-        {coupon.redeemedAt && (
-          <p className="mt-0.5">
-            <span className="text-muted-foreground/70">Redeemed:</span>{' '}
-            {formatDateTime(coupon.redeemedAt)}
-          </p>
-        )}
-        <p className="mt-0.5">
-          <span className="text-muted-foreground/70">Issued:</span>{' '}
-          {formatDate(coupon.createdAt)}
-        </p>
-      </div>
-    </li>
-  )
-}
-
-function PlayRow({ play }: { play: PlayerGamePlay }) {
-  const isWin = play.result === 'win'
-  return (
-    <li className="relative">
-      <span
-        className={`absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-background ${
-          isWin ? 'bg-emerald-500' : 'bg-muted-foreground/40'
-        }`}
-      />
-      <div className="rounded-lg border border-border bg-card p-3 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="font-medium">{play.gameName}</span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-              {play.gameType.replace(/_/g, ' ')}
-            </span>
-            {isWin ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                <Trophy className="h-3 w-3" />
-                Win
-              </span>
-            ) : (
-              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
-                No win
-              </span>
-            )}
-          </div>
-          <span className="text-xs text-muted-foreground">{formatDateTime(play.playedAt)}</span>
-        </div>
-        {isWin && play.prizeName && (
-          <p className="mt-1.5 flex items-center gap-1 text-sm text-emerald-700">
-            {play.prizeEmoji && <span>{play.prizeEmoji}</span>}
-            Prize: <span className="font-medium">{play.prizeName}</span>
-          </p>
-        )}
-        {play.completedActions.length > 0 && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Actions: {play.completedActions.map((a) => a.replace(/_/g, ' ')).join(' · ')}
-          </p>
-        )}
-      </div>
-    </li>
   )
 }

@@ -1,246 +1,173 @@
 'use client'
 
-import { AlertTriangle, Store } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
-import { Card, CardContent } from '@winandwin/ui'
-import { fetchAdminMerchants, updateAdminMerchant, type AdminMerchantRow } from '@/lib/admin-api'
+import { Button } from '@winandwin/ui'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { EmptyState, PageHeader, Segmented } from '@/components/app-ui'
+import { type AdminMerchantRow, fetchAdminMerchants, updateAdminMerchant } from '@/lib/admin-api'
+import { LoadError, SearchField, SelectField } from '@/app/(dashboard)/dashboard/coupons/_ui/list-controls'
+import { useToast } from '@/app/(dashboard)/dashboard/coupons/_ui/toast'
 import { useAdmin } from '../../admin-lang-context'
-import { MerchantSearch } from './merchant-search'
+import { isInactive, isNearLimit, usagePercent } from '../_ui/merchant-health'
+import { DisableDialog } from './disable-dialog'
+import { MerchantList } from './merchant-list'
+import { MERCHANTS_TEXT } from './text'
 
-const TIER_STYLES: Record<string, string> = {
-  free: 'border-gray-300 text-gray-600 bg-gray-50',
-  starter: 'border-cyan-400 text-cyan-700 bg-cyan-50 shadow-sm shadow-cyan-500/20',
-  pro: 'border-purple-400 text-purple-700 bg-purple-50 shadow-sm shadow-purple-500/20',
-  enterprise: 'border-amber-400 text-amber-700 bg-amber-50 shadow-sm shadow-amber-500/20',
+const FILTERS = {
+  all: () => true,
+  limit: isNearLimit,
+  inactive: isInactive,
+  disabled: (merchant: AdminMerchantRow) => merchant.disabled,
 }
+type Filter = keyof typeof FILTERS
 
-function TierBadge({ tier }: { tier: string }) {
-  const style = TIER_STYLES[tier] ?? TIER_STYLES.free
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${style}`}>
-      {tier}
-    </span>
-  )
+const SORTS = {
+  newest: (a: AdminMerchantRow, b: AdminMerchantRow) => b.createdAt.localeCompare(a.createdAt),
+  plays: (a: AdminMerchantRow, b: AdminMerchantRow) => b.playsThisMonth - a.playsThisMonth,
+  usage: (a: AdminMerchantRow, b: AdminMerchantRow) => (usagePercent(b) ?? -1) - (usagePercent(a) ?? -1),
+  name: (a: AdminMerchantRow, b: AdminMerchantRow) => a.name.localeCompare(b.name),
 }
+type Sort = keyof typeof SORTS
 
-function SkeletonRows() {
-  return (
-    <>
-      {Array.from({ length: 5 }).map((_, i) => (
-        <tr key={i} className="border-b border-gray-100">
-          <td className="px-4 py-3"><div className="h-4 w-32 animate-pulse rounded bg-gray-100" /></td>
-          <td className="px-4 py-3"><div className="h-4 w-20 animate-pulse rounded bg-gray-100" /></td>
-          <td className="px-4 py-3"><div className="h-4 w-16 animate-pulse rounded bg-gray-100" /></td>
-          <td className="px-4 py-3"><div className="h-4 w-16 animate-pulse rounded bg-gray-100" /></td>
-          <td className="px-4 py-3"><div className="h-4 w-12 animate-pulse rounded bg-gray-100" /></td>
-          <td className="px-4 py-3"><div className="h-4 w-16 animate-pulse rounded bg-gray-100" /></td>
-          <td className="px-4 py-3"><div className="h-4 w-20 animate-pulse rounded bg-gray-100" /></td>
-        </tr>
-      ))}
-    </>
-  )
-}
+/** Lower case, without accents: "cafe" finds "Café". */
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
 
+/** The API returns every shop at once, so search, filters and sort are instant here. */
 export default function AdminMerchantsPage() {
-  const { txt } = useAdmin()
-  const searchParams = useSearchParams()
-  const search = searchParams.get('search') ?? ''
-  const [merchants, setMerchants] = useState<AdminMerchantRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(false)
-  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const { txt, lang } = useAdmin()
+  const t = MERCHANTS_TEXT[lang]
+  const router = useRouter()
+  const params = useSearchParams()
+  const [search, setSearch] = useState(params.get('search') ?? '')
+  const shown = params.get('show') ?? 'all'
+  const [filter, setFilter] = useState<Filter>(shown in FILTERS ? (shown as Filter) : 'all')
+  const [sort, setSort] = useState<Sort>('newest')
+  const [merchants, setMerchants] = useState<AdminMerchantRow[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [disabling, setDisabling] = useState<AdminMerchantRow | null>(null)
+  const { toast, notify } = useToast(lang)
 
+  const load = useCallback(() => {
+    setFailed(false)
+    fetchAdminMerchants().then(setMerchants, () => setFailed(true))
+  }, [])
+
+  useEffect(load, [load])
+
+  // Keep the search and filter in the address, for the back button and shared links
   useEffect(() => {
-    setLoading(true)
-    setError(false)
-    fetchAdminMerchants(search || undefined)
-      .then(setMerchants)
-      .catch(() => setError(true))
-      .finally(() => setLoading(false))
-  }, [search])
+    const timer = setTimeout(() => {
+      const query = new URLSearchParams()
+      if (search) query.set('search', search)
+      if (filter !== 'all') query.set('show', filter)
+      router.replace(`/admin/merchants${query.size > 0 ? `?${query}` : ''}`, { scroll: false })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [search, filter, router])
 
-  async function handleToggleDisabled(e: React.MouseEvent, merchant: AdminMerchantRow) {
-    e.stopPropagation()
-    setTogglingId(merchant.id)
+  const found = useMemo(() => {
+    const wanted = plain(search.trim())
+    return (merchants ?? []).filter((m) =>
+      [m.name, m.email, m.slug].some((field) => plain(field).includes(wanted)),
+    )
+  }, [merchants, search])
+  const visible = found.filter(FILTERS[filter]).sort(SORTS[sort])
+
+  async function setDisabled(merchant: AdminMerchantRow, disabled: boolean) {
+    setDisabling(null)
+    setBusyId(merchant.id)
     try {
-      await updateAdminMerchant(merchant.id, { disabled: !merchant.disabled })
-      setMerchants((prev) =>
-        prev.map((m) => (m.id === merchant.id ? { ...m, disabled: !m.disabled } : m)),
-      )
+      await updateAdminMerchant(merchant.id, { disabled })
+      setMerchants((all) => all?.map((m) => (m.id === merchant.id ? { ...m, disabled } : m)) ?? null)
+      notify('success', `${merchant.name} ${disabled ? t.disabledToast : t.enabledToast}`)
     } catch {
-      // silently fail
+      notify('error', txt.actionFailed)
     } finally {
-      setTogglingId(null)
+      setBusyId(null)
     }
   }
 
+  const count = (key: Filter) => (merchants ? ` (${found.filter(FILTERS[key]).length})` : '')
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{txt.merchantsTitle}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {loading
-              ? txt.commonLoading
-              : `${merchants.length} ${merchants.length === 1 ? txt.merchantsCountOne : txt.merchantsCountMany}`}
-          </p>
+      <PageHeader title={t.title} description={t.description} />
+
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+        <Segmented
+          label={t.filterLabel}
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: t.all + count('all') },
+            { value: 'limit', label: t.nearLimit + count('limit') },
+            { value: 'inactive', label: t.inactive + count('inactive') },
+            { value: 'disabled', label: t.disabled + count('disabled') },
+          ]}
+        />
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row xl:justify-end">
+          <SearchField
+            label={t.searchLabel}
+            value={search}
+            onChange={setSearch}
+            lang={lang}
+            className="flex-1 xl:max-w-xs"
+          />
+          <SelectField
+            label={lang === 'fr' ? 'Trier par' : 'Sort by'}
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: 'newest', label: t.sortNewest },
+              { value: 'plays', label: t.sortPlays },
+              { value: 'usage', label: t.sortUsage },
+              { value: 'name', label: t.sortName },
+            ]}
+          />
         </div>
-        {error && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-            <AlertTriangle className="h-3 w-3" />
-            {txt.commonApiOffline}
-          </span>
-        )}
       </div>
 
-      <MerchantSearch defaultValue={search} />
+      {failed ? (
+        <LoadError onRetry={load} lang={lang} />
+      ) : !merchants ? (
+        <div aria-hidden="true" className="skeleton h-[28rem] rounded-xl" />
+      ) : merchants.length === 0 ? (
+        <EmptyState title={t.noneTitle}>{t.noneBody}</EmptyState>
+      ) : visible.length === 0 ? (
+        <EmptyState
+          title={t.emptyTitle}
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setSearch('')
+                setFilter('all')
+              }}
+            >
+              {t.showAll}
+            </Button>
+          }
+        >
+          {t.emptyBody}
+        </EmptyState>
+      ) : (
+        <MerchantList
+          merchants={visible}
+          busyId={busyId}
+          onToggle={(merchant, online) => (online ? setDisabled(merchant, false) : setDisabling(merchant))}
+        />
+      )}
 
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/40 text-left">
-                  <th className="px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{txt.merchantsColName}</th>
-                  <th className="px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{txt.merchantsColCategory}</th>
-                  <th className="px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{txt.merchantsColTier}</th>
-                  <th className="px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{txt.merchantsColStatus}</th>
-                  <th className="px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{txt.merchantsColMonthlyPlays}</th>
-                  <th className="px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{txt.merchantsColUsage}</th>
-                  <th className="px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{txt.merchantsColJoined}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <SkeletonRows />
-                ) : merchants.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center">
-                      <div className="flex flex-col items-center gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                          <Store className="h-6 w-6" />
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {error ? txt.merchantsErrorLoad : txt.merchantsEmpty}
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  merchants.map((m, idx) => {
-                    const usagePercent = m.monthlyLimit
-                      ? Math.round((m.playsThisMonth / m.monthlyLimit) * 100)
-                      : 0
-                    const usageColor =
-                      usagePercent > 90
-                        ? 'text-red-600'
-                        : usagePercent > 70
-                          ? 'text-yellow-600'
-                          : 'text-green-600'
-                    const barColor =
-                      usagePercent > 90
-                        ? 'bg-red-500'
-                        : usagePercent > 70
-                          ? 'bg-yellow-500'
-                          : 'bg-green-500'
-
-                    return (
-                      <tr
-                        key={m.id}
-                        className="cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40"
-                        onClick={() => window.location.assign(`/admin/merchants/${m.id}`)}
-                      >
-                        <td className="px-4 py-3.5">
-                          <a
-                            href={`/admin/merchants/${m.id}`}
-                            className="font-medium text-foreground transition-colors hover:text-primary"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {m.name}
-                          </a>
-                          <p className="mt-0.5 text-xs text-muted-foreground">{m.email}</p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <span className="inline-flex items-center rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-xs font-medium text-gray-600 capitalize">
-                            {m.category}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <TierBadge tier={m.subscriptionTier} />
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
-                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                              m.disabled
-                                ? 'border-red-300 text-red-600 bg-red-50'
-                                : 'border-green-300 text-green-600 bg-green-50'
-                            }`}>
-                              {m.disabled ? txt.merchantsStatusDisabled : txt.merchantsStatusActive}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) => handleToggleDisabled(e, m)}
-                              disabled={togglingId === m.id}
-                              className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 ${
-                                m.disabled ? 'bg-gray-300' : 'bg-primary'
-                              } ${togglingId === m.id ? 'opacity-50' : ''}`}
-                              aria-label={m.disabled ? txt.merchantsToggleEnable : txt.merchantsToggleDisable}
-                            >
-                              <span
-                                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                  m.disabled ? 'translate-x-0' : 'translate-x-4'
-                                }`}
-                              />
-                            </button>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
-                            <span className={`font-semibold ${usageColor}`}>
-                              {m.playsThisMonth.toLocaleString()}
-                            </span>
-                            <span className="text-gray-300">/</span>
-                            <span className="text-gray-400">
-                              {m.monthlyLimit ? m.monthlyLimit.toLocaleString() : '\u221E'}
-                            </span>
-                          </div>
-                          {m.monthlyLimit && (
-                            <div className="mt-1.5 h-1.5 w-full max-w-[100px] overflow-hidden rounded-full bg-muted">
-                              <div
-                                className={`h-full rounded-full transition-[width] duration-500 ease-out ${
-                                  usagePercent > 90
-                                    ? 'bg-destructive'
-                                    : usagePercent > 70
-                                      ? 'bg-amber-500'
-                                      : 'bg-primary'
-                                }`}
-                                style={{ width: `${Math.min(usagePercent, 100)}%` }}
-                              />
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                            usagePercent > 90
-                              ? 'border-red-300 text-red-600 bg-red-50'
-                              : 'border-green-300 text-green-600 bg-green-50'
-                          }`}>
-                            {usagePercent > 90 ? txt.merchantsUsageAtLimit : `${usagePercent}%`}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 text-gray-500 text-xs">
-                          {new Date(m.createdAt).toLocaleDateString()}
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+      {disabling && (
+        <DisableDialog
+          name={disabling.name}
+          onConfirm={() => setDisabled(disabling, true)}
+          onClose={() => setDisabling(null)}
+        />
+      )}
+      {toast}
     </div>
   )
 }

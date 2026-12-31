@@ -1,143 +1,104 @@
 'use client'
 
-import { Card, CardContent, CardHeader, CardTitle } from '@winandwin/ui'
-import { useEffect, useState, useCallback } from 'react'
+import { Button } from '@winandwin/ui'
+import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
+import { EmptyState, PageHeader } from '@/components/app-ui'
 import { fetchPlayerRanking, type PlayerRanking } from '@/lib/api'
-import { useMerchantId } from '@/lib/merchant-context'
 import { useApp } from '@/lib/i18n/app-lang-context'
-
-function getRankDisplay(rank: number): string {
-  if (rank === 1) return '\uD83E\uDD47'
-  if (rank === 2) return '\uD83E\uDD48'
-  if (rank === 3) return '\uD83E\uDD49'
-  return `#${rank}`
-}
+import { useMerchantId } from '@/lib/merchant-context'
+import { formatNumber, formatRelative } from '../../coupons/_ui/format'
+import { LoadError } from '../../coupons/_ui/list-controls'
+import { PlayerTile } from '../player-badge'
+import { PLAYERS_TEXT } from '../text'
+import { Podium } from './podium'
 
 export default function RankingPage() {
-  const { txt, lang } = useApp()
+  const { lang } = useApp()
+  const t = PLAYERS_TEXT[lang]
   const merchantId = useMerchantId()
-  const [ranking, setRanking] = useState<PlayerRanking[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [ranking, setRanking] = useState<PlayerRanking[] | null>(null)
+  const [failed, setFailed] = useState(false)
 
-  const loadData = useCallback(async () => {
-    if (!merchantId) {
-      setLoading(false)
-      return
-    }
-    try {
-      setLoading(true)
-      const data = await fetchPlayerRanking(merchantId)
-      setRanking(data)
-      setError(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : txt.commonError)
-    } finally {
-      setLoading(false)
-    }
-  }, [merchantId, txt])
+  const load = useCallback(() => {
+    setFailed(false)
+    fetchPlayerRanking(merchantId).then(setRanking, () => setFailed(true))
+  }, [merchantId])
 
-  useEffect(() => {
-    loadData()
-  }, [loadData])
+  useEffect(load, [load])
 
-  function formatDateTime(iso: string) {
-    return new Date(iso).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  }
+  const best = ranking?.[0]?.points || 1
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">{txt.playersRankingTitle}</h1>
-          <p className="text-sm text-muted-foreground mt-1">{txt.playersRankingSubtitle}</p>
-        </div>
-        <a
-          href="/dashboard/players"
-          className="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent transition-colors"
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
+        title={t.rankingTitle}
+        description={t.rankingDescription}
+        actions={
+          <Button asChild variant="outline" className="max-sm:h-11">
+            <Link href="/dashboard/players">{t.allPlayers}</Link>
+          </Button>
+        }
+      />
+
+      {failed ? (
+        <LoadError onRetry={load} lang={lang} />
+      ) : !ranking ? (
+        <div aria-hidden="true" className="skeleton h-80 rounded-2xl sm:h-96" />
+      ) : ranking.length === 0 ? (
+        <EmptyState
+          title={t.emptyTitle}
+          action={
+            <Button asChild>
+              <Link href="/dashboard/games">{t.emptyAction}</Link>
+            </Button>
+          }
         >
-          {'\u2190'} {lang === 'fr' ? 'Tous les joueurs' : 'All Players'}
-        </a>
-      </div>
-
-      {error && (
-        <p className="text-sm text-destructive">{error}</p>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{lang === 'fr' ? 'Classement' : 'Leaderboard'}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <p className="text-sm text-muted-foreground">{txt.commonLoading}</p>
-            </div>
-          ) : ranking.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12">
-              <p className="text-4xl">{'\uD83C\uDFC6'}</p>
-              <p className="mt-2 text-lg font-medium">
-                {lang === 'fr' ? 'Aucun classement pour le moment' : 'No rankings yet'}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {lang === 'fr' ? 'Les joueurs appara\u00EEtront ici quand ils gagneront des points.' : 'Players will appear here when they earn points'}
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="pb-3 font-medium w-16">{txt.playersRankingCol}</th>
-                    <th className="pb-3 font-medium">{txt.playersColName}</th>
-                    <th className="pb-3 font-medium">{txt.playersColPoints}</th>
-                    <th className="pb-3 font-medium">{txt.playersColPlays}</th>
-                    <th className="pb-3 font-medium">{txt.playersColWins}</th>
-                    <th className="pb-3 font-medium">{txt.playersColLastSeen}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ranking.map((player) => {
-                    const isTopThree = player.rank <= 3
-                    return (
-                      <tr
-                        key={player.id}
-                        className={`border-b last:border-0 ${isTopThree ? 'bg-amber-50/50 dark:bg-amber-950/10' : ''}`}
-                      >
-                        <td className="py-3">
-                          <span className={`${isTopThree ? 'text-xl' : 'text-sm text-muted-foreground'}`}>
-                            {getRankDisplay(player.rank)}
-                          </span>
-                        </td>
-                        <td className="py-3 font-medium">
-                          {player.name || <span className="text-muted-foreground">Anonymous</span>}
-                        </td>
-                        <td className="py-3">
-                          <span className="font-semibold text-primary">{player.points}</span>
-                        </td>
-                        <td className="py-3">{player.totalPlays}</td>
-                        <td className="py-3">
-                          <span className={player.totalWins > 0 ? 'text-green-600 font-medium' : ''}>
-                            {player.totalWins}
-                          </span>
-                        </td>
-                        <td className="py-3 text-muted-foreground">
-                          {formatDateTime(player.lastSeenAt)}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+          {t.rankingEmptyBody}
+        </EmptyState>
+      ) : (
+        <>
+          <Podium players={ranking.slice(0, 3)} t={t} lang={lang} />
+          {ranking.length > 3 && (
+            <ol
+              start={4}
+              className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+            >
+              {ranking.slice(3).map((player) => (
+                <li key={player.id}>
+                  <Link
+                    href={`/dashboard/players/${player.id}`}
+                    className="grid grid-cols-[1.75rem_auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[2rem_auto_minmax(0,14rem)_minmax(0,1fr)_auto] sm:px-5"
+                  >
+                    <span className="font-display text-lg font-bold tabular-nums text-muted-foreground">
+                      {player.rank}
+                    </span>
+                    <PlayerTile id={player.id} name={player.name ?? player.email} />
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{player.name ?? player.email ?? t.anonymous}</span>
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {t.colLastSeen} {formatRelative(player.lastSeenAt, lang)}
+                      </span>
+                    </span>
+                    <span aria-hidden="true" className="h-2.5 rounded-full bg-secondary max-sm:hidden">
+                      <span
+                        className="block h-full rounded-full bg-azure"
+                        style={{ width: `${(player.points / best) * 100}%` }}
+                      />
+                    </span>
+                    <span className="text-right text-sm text-muted-foreground sm:w-24">
+                      <span className="font-display text-xl font-bold tabular-nums text-foreground">
+                        {formatNumber(player.points, lang)}
+                      </span>{' '}
+                      <span className="max-sm:sr-only">{player.points === 1 ? t.point : t.points}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
           )}
-        </CardContent>
-      </Card>
+        </>
+      )}
     </div>
   )
 }
